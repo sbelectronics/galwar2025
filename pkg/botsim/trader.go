@@ -506,9 +506,10 @@ func (t *Trader) blindJumpTarget(v *View) int {
 }
 
 // flee moves to the safest neighbor when a hostile force shares this sector.
-// Federation space is exempt: combat is illegal in sectors 1-10 (the engine
-// enforces it), so a "stronger ship" at Sol is just another customer - fleeing
-// from it burns turns for nothing.
+// Federation space is exempt: combat there is allowed now, but players are
+// barred from garrisoning sectors 1-10 (AdjustBattlegroup), so no rival
+// battlegroup can lie in wait - a "stronger ship" at Sol is just another
+// customer, and fleeing from it burns turns for nothing.
 func (t *Trader) flee(v *View) (Action, bool) {
 	if v.Self.Sector <= 10 {
 		return Action{}, false

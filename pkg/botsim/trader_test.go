@@ -107,7 +107,7 @@ func TestTraderFleesHostileSector(t *testing.T) {
 
 func TestTraderIgnoresThreatsInFedSpace(t *testing.T) {
 	tr := NewTrader("T", "trader", rand.New(rand.NewSource(1)))
-	v := baseView(5) // fed space: combat is illegal, nothing here can hurt us
+	v := baseView(5) // fed space: no rival can garrison 1-10, so a big ship here is just a bystander
 	v.Here.Ships = []ShipView{{Id: "big", Name: "Leviathan", Value: 10000000}}
 	v.Mem.Observe(SectorView{Sector: 5, Warps: []int{6, 7}}, "self", 1, false)
 	v.Mem.MarkVisited(5)

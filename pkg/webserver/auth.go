@@ -263,6 +263,10 @@ func (s *Server) renderDevPicker(w http.ResponseWriter, r *http.Request) {
 	})
 	sort.SliceStable(players, func(i, j int) bool { return players[i].Value > players[j].Value })
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// the page carries the secret in its links; keep it out of caches and out of
+	// any Referer header if the operator navigates away
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	if err := devPickerTmpl.Execute(w, devPickerData{Key: r.URL.Query().Get("key"), Players: players}); err != nil {
 		log.Printf("dev picker render: %v", err)
 	}

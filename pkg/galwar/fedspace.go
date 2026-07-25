@@ -41,8 +41,9 @@ func (u *UniverseType) federationGarrison(sector int) *Battlegroup {
 // deployFederationGarrisons tops up the Federation's patrol fighters in the fed
 // core (sectors 1-10) to their target strength, replacing whatever a night of
 // combat wore down. Sector 1 (Sol, the Federation HQ) holds the heaviest
-// garrison. Run each maintenance pass and once at generation, so the core is
-// always patrolled. Only the Federation may hold forces in 1-10 (players are
+// garrison. Run each nightly maintenance pass so the core is always patrolled
+// (generation deliberately leaves the map pristine - see init.go). Only the
+// Federation may hold forces in 1-10 (players are
 // barred by AdjustBattlegroup), so there is never a rival battlegroup to clash
 // with here.
 func (u *UniverseType) deployFederationGarrisons() {
