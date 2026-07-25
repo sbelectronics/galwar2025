@@ -19,7 +19,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/sbelectronics/galwar/pkg/gostrict"
+	"github.com/sbelectronics/gostrict"
 )
 
 const (
