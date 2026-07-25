@@ -276,6 +276,34 @@ func TestDevAuthSecretGate(t *testing.T) {
 	}
 }
 
+func TestDevAuthKeylessIsLoopbackOnly(t *testing.T) {
+	srv, _, _, cleanup := testServer(t) // DevAuth on, no secret, http BaseURL
+	defer cleanup()
+
+	newReq := func(remote string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/auth/dev?user=x", nil)
+		req.RemoteAddr = remote
+		return req
+	}
+
+	// keyless from loopback: allowed (local dev)
+	if !srv.devAuthKeyOK(httptest.NewRecorder(), newReq("127.0.0.1:5555")) {
+		t.Error("keyless dev auth from loopback should be allowed on a plain-http server")
+	}
+	if !srv.devAuthKeyOK(httptest.NewRecorder(), newReq("[::1]:5555")) {
+		t.Error("keyless dev auth from IPv6 loopback should be allowed")
+	}
+
+	// keyless from a LAN address: refused, even though BaseURL is http
+	rec := httptest.NewRecorder()
+	if srv.devAuthKeyOK(rec, newReq("192.168.1.20:5555")) {
+		t.Error("keyless dev auth from a non-loopback address must be refused")
+	}
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("non-loopback keyless refusal = %d; want 403", rec.Code)
+	}
+}
+
 func TestDevPickerListsPlayers(t *testing.T) {
 	_, u, base, cleanup := testServer(t)
 	defer cleanup()

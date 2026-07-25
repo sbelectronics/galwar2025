@@ -186,25 +186,36 @@ func (s *Server) handleDevAuth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// devAuthKeyOK enforces the dev-login secret. A key is REQUIRED whenever a
-// secret is configured OR the server is on a secure (https, i.e. production)
-// origin - so the impersonation backdoor can never be opened without a password
-// on a public site, even if someone leaves -devauth on. On a plain-http
-// localhost with no secret set it stays frictionless for local dev and tests.
+// devAuthKeyOK enforces the dev-login secret. A key is REQUIRED unless there is
+// no secret configured AND the server is plain-http AND the request came from
+// loopback - i.e. genuine local dev. Both extra conditions matter: the https
+// check forces a secret in production (and behind a TLS proxy), and the loopback
+// check keeps a secretless, http server that's bound to a LAN interface from
+// handing out the impersonation backdoor to anyone who can reach it. Set
+// GALWAR_DEV_AUTH_SECRET for any non-local use.
 func (s *Server) devAuthKeyOK(w http.ResponseWriter, r *http.Request) bool {
 	secret := s.cfg.DevAuthSecret
 	if secret == "" {
-		if secureCookies(s.cfg.BaseURL) {
-			http.Error(w, "dev auth needs GALWAR_DEV_AUTH_SECRET set on a public server", http.StatusForbidden)
+		if secureCookies(s.cfg.BaseURL) || !isLoopbackRequest(r) {
+			http.Error(w, "dev auth needs GALWAR_DEV_AUTH_SECRET set (keyless access is loopback-only)", http.StatusForbidden)
 			return false
 		}
-		return true // localhost/dev: no secret required
+		return true // local dev: no secret required
 	}
 	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("key")), []byte(secret)) != 1 {
 		http.Error(w, "bad or missing ?key=", http.StatusForbidden)
 		return false
 	}
 	return true
+}
+
+// isLoopbackRequest reports whether the request's source address is a loopback
+// IP (127.0.0.0/8 or ::1). Note: behind a same-host reverse proxy every request
+// looks like loopback, which is why the keyless path also requires a non-https
+// BaseURL - the two checks together cover both direct-bind and proxied shapes.
+func isLoopbackRequest(r *http.Request) bool {
+	ip := net.ParseIP(clientIP(r))
+	return ip != nil && ip.IsLoopback()
 }
 
 // devImpersonate logs in as an existing player identified by handle, minting a

@@ -106,7 +106,7 @@ func main() {
 		case strings.HasPrefix(*baseURL, "https://"):
 			log.Printf("WARNING: -devauth on a public URL but no GALWAR_DEV_AUTH_SECRET: /auth/dev will refuse to serve")
 		default:
-			log.Printf("dev auth ENABLED (no secret; local http only): /auth/dev can impersonate any player")
+			log.Printf("dev auth ENABLED (no secret; loopback http only): /auth/dev can impersonate any player")
 		}
 	}
 
