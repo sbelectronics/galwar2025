@@ -84,16 +84,13 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 	if attacker.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
 	}
-	if attacker.Sector <= 10 {
-		return nil, NewGameError(ErrFedRestricted, "Federation law prohibits combat in sectors 1 through 10.")
-	}
 	target := u.Players.GetById(targetId)
 	if target == nil || target.IsDead() || target.Sector != attacker.Sector {
 		return nil, NewGameError(ErrNotFound, "They aren't here anymore!")
 	}
 	// a dormant player's ship is hidden and can't be farmed while its owner
 	// is away (Tier-1 dormancy)
-	if u.IsDormant(target, time.Now()) {
+	if u.IsDormant(target, Now()) {
 		return nil, NewGameError(ErrNotFound, "They aren't here anymore!")
 	}
 	// a cloaked target can't be seen (hence attacked) without an anti-cloak
@@ -113,7 +110,7 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 		return nil, err
 	}
 
-	now := time.Now().Unix()
+	now := Now().Unix()
 	sector := attacker.Sector
 	var report []string
 
@@ -127,6 +124,7 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 
 	if target.GetQuantity(FIGHTERS) <= 0 {
 		report = u.resolveKill(attacker, target, now, report)
+		report = u.federationRetaliation(attacker, sector, now, report)
 		u.MarkDirty()
 		return report, nil
 	}
@@ -152,12 +150,14 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 			return report, nil
 		case target.GetQuantity(FIGHTERS) <= 0:
 			report = u.resolveKill(attacker, target, now, report)
+			report = u.federationRetaliation(attacker, sector, now, report)
 			u.MarkDirty()
 			return report, nil
 		}
 	}
 
 	u.AddNews(target.Id, now, fmt.Sprintf("You were attacked by %s in sector %d: you lost %d fighters (%d remain); the attacker lost %d.", attacker.GetName(), sector, dLoss, target.GetQuantity(FIGHTERS), aLoss))
+	report = u.federationRetaliation(attacker, sector, now, report)
 	u.MarkDirty()
 	return report, nil
 }
@@ -254,7 +254,7 @@ func (u *UniverseType) InvadePlanet(attacker *Player, commit int) ([]string, err
 		return nil, err
 	}
 
-	now := time.Now().Unix()
+	now := Now().Unix()
 	sector := attacker.Sector
 	oldOwner := planet.Owner
 	startFighters := attacker.GetQuantity(FIGHTERS)
@@ -415,7 +415,7 @@ func (u *UniverseType) LaunchBattleGroup(sender *Player, target int, ships int) 
 		return nil, err
 	}
 
-	now := time.Now().Unix()
+	now := Now().Unix()
 	sender.AdjustQuantity(FIGHTERS, -ships) // the fleet launches
 	fleet := ships
 	report := []string{fmt.Sprintf("Battle group of %d ships away, bound for sector %d!", ships, target)}

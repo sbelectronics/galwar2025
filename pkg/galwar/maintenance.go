@@ -69,7 +69,7 @@ func (m *MaintenanceDaemon) run() {
 
 func (m *MaintenanceDaemon) check() {
 	m.u.Do(func() {
-		m.u.RunDailyMaintenance(time.Now())
+		m.u.RunDailyMaintenance(Now())
 	})
 }
 
@@ -132,6 +132,10 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 	// NPC faction AI: wake/sleep the factions by how utilized the world is,
 	// then let the active ones take their turn
 	u.runFactionAI(now)
+
+	// re-station the Federation patrol in the fed core (sectors 1-10),
+	// replacing fighters worn down by combat overnight (MAINT2.PAS move_feds)
+	u.deployFederationGarrisons()
 
 	// drop delivered news older than a week (the original's trim_message
 	// used 3 days; we're a little more generous)

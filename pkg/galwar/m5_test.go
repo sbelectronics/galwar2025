@@ -44,16 +44,6 @@ func TestAttrition(t *testing.T) {
 func TestAttackValidation(t *testing.T) {
 	u, attacker, defender := combatUniverse(t)
 
-	// federation space is a no-combat zone (deviation: the original allowed
-	// it with fines; we refuse outright)
-	attacker.MoveTo(5)
-	defender.MoveTo(5)
-	if _, err := u.AttackPlayer(attacker, defender.Id, 100); err == nil {
-		t.Errorf("attack allowed in federation space")
-	}
-	attacker.MoveTo(50)
-	defender.MoveTo(50)
-
 	if _, err := u.AttackPlayer(attacker, attacker.Id, 100); err == nil {
 		t.Errorf("self-attack allowed")
 	}

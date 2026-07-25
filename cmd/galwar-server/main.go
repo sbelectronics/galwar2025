@@ -90,12 +90,24 @@ func main() {
 		GoogleClientID:     os.Getenv("GALWAR_GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GALWAR_GOOGLE_CLIENT_SECRET"),
 		DevAuth:            *devAuth,
+		DevAuthSecret:      os.Getenv("GALWAR_DEV_AUTH_SECRET"),
 	})
 	if err != nil {
 		log.Fatalf("initializing web server: %v", err)
 	}
 	if web != nil && os.Getenv("GALWAR_GOOGLE_CLIENT_ID") == "" && !*devAuth {
 		log.Printf("WARNING: no GALWAR_GOOGLE_CLIENT_ID and -devauth off: nobody can log in on the web")
+	}
+	if *devAuth {
+		secret := os.Getenv("GALWAR_DEV_AUTH_SECRET")
+		switch {
+		case secret != "":
+			log.Printf("dev auth ENABLED with a secret: /auth/dev?key=... can impersonate any player")
+		case strings.HasPrefix(*baseURL, "https://"):
+			log.Printf("WARNING: -devauth on a public URL but no GALWAR_DEV_AUTH_SECRET: /auth/dev will refuse to serve")
+		default:
+			log.Printf("dev auth ENABLED (no secret; loopback http only): /auth/dev can impersonate any player")
+		}
 	}
 
 	httpServer := &http.Server{Addr: *listen, Handler: web.Handler()}

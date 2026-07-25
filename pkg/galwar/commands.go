@@ -2,7 +2,6 @@ package galwar
 
 import (
 	"fmt"
-	"time"
 )
 
 // Engine command entry points. The engine is the sole authority on game
@@ -69,7 +68,7 @@ func (u *UniverseType) MovePlayer(p *Player, dest int) ([]string, error) {
 	// never left dock - stay hidden from other players (see GetVisibleObjectsInSector).
 	p.EverMoved = true
 
-	now := time.Now().Unix()
+	now := Now().Unix()
 	var report []string
 
 	// hostile defense force? fight your way in with everything you have
@@ -149,10 +148,13 @@ func (u *UniverseType) MovePlayer(p *Player, dest int) ([]string, error) {
 }
 
 // hostileBattlegroup returns a battlegroup in the sector owned by someone
-// else, or nil.
+// else, or nil. Federation garrisons (the fed-space patrol) are not hostile to
+// a ship merely passing through - they only retaliate against a player who
+// starts a fight in their sector (see federationRetaliation), so law-abiding
+// traders cross Federation space unharmed.
 func (u *UniverseType) hostileBattlegroup(p *Player, sector int) *Battlegroup {
 	for _, bg := range u.Battlegroups.Battlegroups {
-		if bg.Sector == sector && bg.Owner != p.Id {
+		if bg.Sector == sector && bg.Owner != p.Id && !u.IsFederationOwned(bg.Owner) {
 			return bg
 		}
 	}
@@ -178,7 +180,7 @@ func (u *UniverseType) Dock(player *Player, port *Port) error {
 	if err := u.spendTurn(player); err != nil {
 		return err
 	}
-	port.Restock(time.Now().Unix())
+	port.Restock(Now().Unix())
 	u.MarkDirty()
 	return nil
 }

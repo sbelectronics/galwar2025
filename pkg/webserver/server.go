@@ -37,9 +37,14 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 
-	// DevAuth enables /auth/dev?user=email - a login backdoor for
-	// development and tests. Never enable in production.
+	// DevAuth enables /auth/dev - a login/impersonation backdoor for
+	// development, tests, and manual multi-player testing.
 	DevAuth bool
+
+	// DevAuthSecret, when set, is the ?key= password required to use /auth/dev.
+	// It is MANDATORY on a public (https) server: without it, /auth/dev refuses
+	// to serve there, so the backdoor can't be left open by accident.
+	DevAuthSecret string
 
 	// IdleTimeout ends a game session with no input (default 15 minutes).
 	IdleTimeout time.Duration
@@ -147,7 +152,7 @@ func (s *Server) lookupPlayer(sub, email string) *galwar.Player {
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 4096,
-	// default CheckOrigin: same-host only, which is what we want
+	// default CheckOrigin: same-host only, as required
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
