@@ -38,6 +38,9 @@ func (p *PlanetBuilder) Plan(v *View) Action {
 	if !v.Self.HasTurns() {
 		return pass()
 	}
+	if a, ok := p.survivalReflexes(v); ok {
+		return a
+	}
 
 	haveDevice := v.Self.Devices[galwar.GENESIS] > 0
 	ownPlanet := len(v.OwnPlanets) > 0

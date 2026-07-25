@@ -84,9 +84,6 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 	if attacker.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
 	}
-	if attacker.Sector <= 10 {
-		return nil, NewGameError(ErrFedRestricted, "Federation law prohibits combat in sectors 1 through 10.")
-	}
 	target := u.Players.GetById(targetId)
 	if target == nil || target.IsDead() || target.Sector != attacker.Sector {
 		return nil, NewGameError(ErrNotFound, "They aren't here anymore!")
@@ -127,6 +124,7 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 
 	if target.GetQuantity(FIGHTERS) <= 0 {
 		report = u.resolveKill(attacker, target, now, report)
+		report = u.federationRetaliation(attacker, sector, now, report)
 		u.MarkDirty()
 		return report, nil
 	}
@@ -152,12 +150,14 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 			return report, nil
 		case target.GetQuantity(FIGHTERS) <= 0:
 			report = u.resolveKill(attacker, target, now, report)
+			report = u.federationRetaliation(attacker, sector, now, report)
 			u.MarkDirty()
 			return report, nil
 		}
 	}
 
 	u.AddNews(target.Id, now, fmt.Sprintf("You were attacked by %s in sector %d: you lost %d fighters (%d remain); the attacker lost %d.", attacker.GetName(), sector, dLoss, target.GetQuantity(FIGHTERS), aLoss))
+	report = u.federationRetaliation(attacker, sector, now, report)
 	u.MarkDirty()
 	return report, nil
 }

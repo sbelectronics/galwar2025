@@ -110,6 +110,7 @@ func sectorView(u *galwar.UniverseType, p *galwar.Player, sector int, now time.T
 				Owner:     o.Owner,
 				OwnerName: o.GetOwnerPlayer().GetName(),
 				Mine:      o.Owner == p.Id,
+				Protector: u.IsFederationOwned(o.Owner),
 				Fighters:  o.GetQuantity(galwar.FIGHTERS),
 				Mines:     o.GetQuantity(galwar.MINES),
 			})

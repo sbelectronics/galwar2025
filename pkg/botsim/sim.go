@@ -311,6 +311,7 @@ func snapshotPrices(u *galwar.UniverseType) Prices {
 		Mine:        u.ConfigInt("cost_of_mine", 15000),
 		Genesis:     u.ConfigInt("cost_of_genesis", 10000),
 		Scanner:     u.ConfigInt("cost_of_scanner", 40000),
+		Escape:      u.ConfigInt("cost_of_escape", 27000),
 		TurnsPerDay: u.ConfigInt("turns_per_day", 250),
 		TargetFloor: u.ConfigInt("faction_target_floor", 200000),
 		StartingKit: kit,

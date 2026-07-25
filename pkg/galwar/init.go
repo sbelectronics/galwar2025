@@ -164,6 +164,11 @@ func (u *UniverseType) Generate(numsec int) {
 	// CheckWarps relinker for the same reason). Guarantee every sector is
 	// reachable from sector 1.
 	u.repairConnectivity()
+
+	// Note: the Federation patrol (fed-space garrisons) is not stationed here.
+	// It is a dynamic force the Federation re-deploys every nightly maintenance
+	// (deployFederationGarrisons), so generation leaves the map pristine and the
+	// first patrol appears after the first maintenance pass.
 }
 
 // repairConnectivity links any sector unreachable from sector 1 back into

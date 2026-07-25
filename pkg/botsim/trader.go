@@ -24,17 +24,17 @@ type Trader struct {
 	job  string // "dock", "sol", "explore", "" (needs a new goal)
 
 	// bookkeeping
-	trips           int         // completed dockings
-	lastReinvest    int         // trips value at the last Sol reinvestment
-	lastDockMoney   int         // money at the previous dock (-1 = recalibrate, don't judge)
-	poorTrips       int         // consecutive low-profit docks (depletion detector)
-	coolUntil       map[int]int // port sector -> day it becomes worth trading again
-	lastScan        int         // sector last scanned, so we scan new ground once
-	fighterFloor    int
-	reinvestEvery   int
-	reinvestReserve int
-	holdPct         int // share of reinvestment spent on holds vs fighters (rest -> fighters)
-	blindJumpPct    int // % chance of a blind autopilot jump when the frontier is walled off
+	trips            int         // completed dockings
+	lastReinvest     int         // trips value at the last Sol reinvestment
+	lastDockMoney    int         // money at the previous dock (-1 = recalibrate, don't judge)
+	poorTrips        int         // consecutive low-profit docks (depletion detector)
+	coolUntil        map[int]int // port sector -> day it becomes worth trading again
+	lastScan         int         // sector last scanned, so we scan new ground once
+	fighterFloor     int
+	reinvestEvery    int
+	reinvestReserve  int
+	fighterGoalRatio float64 // target fighters as a fraction of holds (defensive allocation)
+	blindJumpPct     int     // % chance of a blind autopilot jump when the frontier is walled off
 }
 
 // portCooldownDays is how long a drained pair rests before findPair will pick
@@ -49,15 +49,15 @@ const poorTripsBeforeRepair = 3
 // NewTrader builds a Trader brain.
 func NewTrader(name, class string, rng *rand.Rand) *Trader {
 	return &Trader{
-		name:            name,
-		class:           class,
-		rng:             rng,
-		coolUntil:       map[int]int{},
-		fighterFloor:    50,
-		reinvestEvery:   4,
-		reinvestReserve: 15000,
-		holdPct:         80,
-		blindJumpPct:    12,
+		name:             name,
+		class:            class,
+		rng:              rng,
+		coolUntil:        map[int]int{},
+		fighterFloor:     50,
+		reinvestEvery:    4,
+		reinvestReserve:  15000,
+		fighterGoalRatio: 0.5,
+		blindJumpPct:     12,
 	}
 }
 
@@ -71,18 +71,8 @@ func (t *Trader) Plan(v *View) Action {
 		return pass()
 	}
 
-	// survival reflex: a hostile force in this sector - slip to a safer neighbor
-	if a, ok := t.flee(v); ok {
+	if a, ok := t.survivalReflexes(v); ok {
 		return a
-	}
-	// low on fighters after a scrape: restock at Sol - but only if we can pay
-	// for a meaningful number, else keep trading to earn the credits first
-	// (chasing Sol while broke is a wasted day, and buying zero is a free-action
-	// loop that trips the action cap).
-	if v.Self.Fighters < t.fighterFloor && v.Self.Money > 3000+10*v.Prices.Fighter {
-		if a, ok := t.restockFighters(v); ok {
-			return a
-		}
 	}
 	// surplus built up: divert to Sol to reinvest in holds and fighters. This
 	// runs even mid-trade-loop, where chooseGoal never fires (job stays "dock").
@@ -106,9 +96,167 @@ func (t *Trader) Plan(v *View) Action {
 	return t.travel(v)
 }
 
-// reinvestDue reports whether the bot has traded enough round trips and holds
-// enough surplus to justify a detour to Sol to grow its ship.
+// survivalReflexes are the checks every class runs before pursuing its own
+// strategy: flee danger, keep Emergency Warp insurance stocked, and rebalance
+// the fighter escort back up to its defensive goal. Returns an action when one
+// fires. Subclasses call this at the top of their own Plan so a banking or
+// planet-building bot still dodges, insures, and re-arms.
+func (t *Trader) survivalReflexes(v *View) (Action, bool) {
+	// a hostile force in this sector: slip to a safer neighbor
+	if a, ok := t.flee(v); ok {
+		return a, true
+	}
+	// keep Emergency Warp devices stocked as the bot grows into a target
+	if a, ok := t.insureEmwarp(v); ok {
+		return a, true
+	}
+	// escort fallen below its goal (a scrape, or the ship just grew): re-arm to
+	// the goal before doing anything else, like rebalancing a portfolio back to
+	// its target allocation
+	if a, ok := t.rebalanceFighters(v); ok {
+		return a, true
+	}
+	return Action{}, false
+}
+
+// rank returns the bot's 1-based place on the leaderboard, or 0 if it isn't
+// ranked (dead/absent). Matched by handle, which is unique.
+func (t *Trader) rank(v *View) int {
+	for i, r := range v.Rankings {
+		if r.Name == v.Self.Name {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// fighterGoal is the escort the bot wants to keep: a fraction of its cargo holds
+// (so defense scales with the size of the target it presents), never below the
+// hard floor. The top three players carry extra, since they are the ones the
+// Cabal and raiders hunt: +20% for #1, +15% for #2, +10% for #3.
+func (t *Trader) fighterGoal(v *View) int {
+	goal := int(float64(v.Self.Holds) * t.fighterGoalRatio)
+	if goal < t.fighterFloor {
+		goal = t.fighterFloor
+	}
+	switch t.rank(v) {
+	case 1:
+		goal = goal * 120 / 100
+	case 2:
+		goal = goal * 115 / 100
+	case 3:
+		goal = goal * 110 / 100
+	}
+	return goal
+}
+
+// rebalanceFighters routes to Sol and buys fighters up to the goal whenever the
+// escort has fallen short - after combat, or after the ship grew and raised the
+// goal. It spends solely on fighters until the goal is regained (growth is
+// paused meanwhile, see reinvestDue). Bounded by affordability so it never loops
+// at Sol buying zero; if it can't pay, it trades to earn first.
+func (t *Trader) rebalanceFighters(v *View) (Action, bool) {
+	goal := t.fighterGoal(v)
+	if v.Self.Fighters >= goal {
+		return Action{}, false
+	}
+	if v.Self.Money < 3000+10*v.Prices.Fighter {
+		return Action{}, false // can't afford a meaningful buy; earn first
+	}
+	sol := v.Mem.NearestServicePort(v.Self.Sector, galwar.Sol)
+	if sol == 0 {
+		return Action{}, false
+	}
+	if v.Self.Sector != sol {
+		return t.moveToward(v, sol), true
+	}
+	port, ok := v.Here.Port()
+	if !ok || port.Kind != galwar.Sol {
+		return Action{}, false
+	}
+	idx := port.MenuIndex(galwar.FIGHTERS)
+	if idx == 0 {
+		return Action{}, false
+	}
+	afford := (v.Self.Money - 3000) / max1(v.Prices.Fighter)
+	qty := goal - v.Self.Fighters
+	if qty > afford {
+		qty = afford
+	}
+	if qty <= 0 {
+		return Action{}, false
+	}
+	t.lastDockMoney = -1 // spending, not trading: recalibrate the profit tracker
+	return act("reinvest", "p", strconv.Itoa(idx), strconv.Itoa(qty), "q").
+		withDetail(map[string]any{"fighters": qty, "rebalance": true, "goal": goal}), true
+}
+
+// emwarpTarget is the number of Emergency Warp devices the bot wants on hand at
+// all times, scaled by net worth: the richer it gets, the bigger a target it
+// makes for the Cabal and aggressors, so the more escapes it banks.
+func (t *Trader) emwarpTarget(v *View) int {
+	switch {
+	case v.Self.Value >= 400000:
+		return 2
+	case v.Self.Value >= 200000:
+		return 1
+	}
+	return 0
+}
+
+// needsEmwarp reports whether the bot is short of its Emergency Warp target.
+func (t *Trader) needsEmwarp(v *View) bool {
+	return v.Self.Devices[galwar.EMWARP] < t.emwarpTarget(v)
+}
+
+// insureEmwarp keeps the bot stocked with Emergency Warp devices per
+// emwarpTarget. It routes to Sol and buys the shortfall, but only when it can
+// pay while keeping a trading reserve, so it never loops at Sol buying zero.
+func (t *Trader) insureEmwarp(v *View) (Action, bool) {
+	if !t.needsEmwarp(v) {
+		return Action{}, false
+	}
+	cost := max1(v.Prices.Escape)
+	if v.Self.Money < cost+3000 {
+		return Action{}, false // can't afford one yet; trade to earn (reinvest is paused)
+	}
+	sol := v.Mem.NearestServicePort(v.Self.Sector, galwar.Sol)
+	if sol == 0 {
+		return Action{}, false
+	}
+	if v.Self.Sector != sol {
+		return t.moveToward(v, sol), true
+	}
+	port, ok := v.Here.Port()
+	if !ok || port.Kind != galwar.Sol {
+		return Action{}, false
+	}
+	idx := port.MenuIndex(galwar.EMWARP)
+	if idx == 0 {
+		return Action{}, false
+	}
+	need := t.emwarpTarget(v) - v.Self.Devices[galwar.EMWARP]
+	afford := (v.Self.Money - 3000) / cost
+	qty := need
+	if qty > afford {
+		qty = afford
+	}
+	if qty <= 0 {
+		return Action{}, false
+	}
+	t.lastDockMoney = -1 // spending, not trading: recalibrate the profit tracker
+	return act("buy_device", "p", strconv.Itoa(idx), strconv.Itoa(qty), "q").
+		withDetail(map[string]any{"device": galwar.EMWARP, "qty": qty, "target": t.emwarpTarget(v)}), true
+}
+
+// reinvestDue reports whether the bot should detour to Sol to grow its ship
+// (buy holds). Growth pauses while the bot still owes itself Emergency Warp
+// insurance or while its fighter escort is below goal, so survival gear and
+// defense are bought before the ship gets bigger (and a bigger target).
 func (t *Trader) reinvestDue(v *View) bool {
+	if t.needsEmwarp(v) || v.Self.Fighters < t.fighterGoal(v) {
+		return false
+	}
 	return t.trips-t.lastReinvest >= t.reinvestEvery && v.Self.Money > t.reinvestReserve
 }
 
@@ -226,27 +374,25 @@ func (t *Trader) dockTrade(v *View, port PortView) Action {
 	return act("trade", tokens...).withDetail(detail)
 }
 
-// solReinvest buys holds and fighters at Sol in an 80/20 split of the surplus.
+// solReinvest grows the ship by buying cargo holds with the surplus. Fighters
+// are handled separately by rebalanceFighters (defense is a goal, not a fixed
+// slice of income), and reinvestDue only fires once that goal is already met -
+// so growth never outpaces defense.
 func (t *Trader) solReinvest(v *View, port PortView) Action {
 	surplus := v.Self.Money - t.reinvestReserve
 	if surplus < 0 {
 		surplus = 0
 	}
-	holdQty := (surplus * t.holdPct / 100) / max1(v.Prices.Hold)
-	ftrQty := (surplus * (100 - t.holdPct) / 100) / max1(v.Prices.Fighter)
-
+	holdQty := surplus / max1(v.Prices.Hold)
 	tokens := []string{"p"}
 	if idx := port.MenuIndex(galwar.HOLDS); idx > 0 && holdQty > 0 {
 		tokens = append(tokens, strconv.Itoa(idx), strconv.Itoa(holdQty))
-	}
-	if idx := port.MenuIndex(galwar.FIGHTERS); idx > 0 && ftrQty > 0 {
-		tokens = append(tokens, strconv.Itoa(idx), strconv.Itoa(ftrQty))
 	}
 	tokens = append(tokens, "q")
 	// spending here would read as a catastrophic "loss" at the next dock;
 	// recalibrate the profit tracker instead of judging it
 	t.lastDockMoney = -1
-	return act("reinvest", tokens...).withDetail(map[string]any{"holds": holdQty, "fighters": ftrQty})
+	return act("reinvest", tokens...).withDetail(map[string]any{"holds": holdQty})
 }
 
 // travel advances the current goal by one careful hop. It moves sector by
@@ -417,40 +563,6 @@ func (t *Trader) headForSol(v *View) (Action, bool) {
 	}
 	t.dest, t.job = sol, "sol"
 	return Action{}, true
-}
-
-// restockFighters routes to Sol and buys fighters up to twice the floor,
-// bounded by what the bot can afford while keeping a trading reserve. Returns
-// ok=false (fall through to trading) when Sol is unknown or nothing is
-// affordable, so the bot never loops buying zero.
-func (t *Trader) restockFighters(v *View) (Action, bool) {
-	sol := v.Mem.NearestServicePort(v.Self.Sector, galwar.Sol)
-	if sol == 0 {
-		return Action{}, false
-	}
-	if v.Self.Sector != sol {
-		return t.moveToward(v, sol), true
-	}
-	port, ok := v.Here.Port()
-	if !ok || port.Kind != galwar.Sol {
-		return Action{}, false
-	}
-	idx := port.MenuIndex(galwar.FIGHTERS)
-	if idx == 0 {
-		return Action{}, false
-	}
-	want := 2*t.fighterFloor - v.Self.Fighters
-	afford := (v.Self.Money - 3000) / max1(v.Prices.Fighter)
-	qty := want
-	if qty > afford {
-		qty = afford
-	}
-	if qty <= 0 {
-		return Action{}, false // can't afford: go trade to earn first
-	}
-	t.lastDockMoney = -1 // spending, not trading: recalibrate the profit tracker
-	return act("reinvest", "p", strconv.Itoa(idx), strconv.Itoa(qty), "q").
-		withDetail(map[string]any{"fighters": qty, "restock": true}), true
 }
 
 // findPair looks for two remembered trading ports that sell different goods -

@@ -28,6 +28,9 @@ func (e *Explorer) Plan(v *View) Action {
 	if !v.Self.HasTurns() {
 		return pass()
 	}
+	if a, ok := e.survivalReflexes(v); ok {
+		return a
+	}
 	if port, ok := v.Here.Port(); ok {
 		switch {
 		case port.Kind == galwar.AmazingDevices || port.Kind == galwar.Sol:

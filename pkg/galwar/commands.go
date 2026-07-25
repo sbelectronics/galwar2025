@@ -148,10 +148,13 @@ func (u *UniverseType) MovePlayer(p *Player, dest int) ([]string, error) {
 }
 
 // hostileBattlegroup returns a battlegroup in the sector owned by someone
-// else, or nil.
+// else, or nil. Federation garrisons (the fed-space patrol) are not hostile to
+// a ship merely passing through - they only retaliate against a player who
+// starts a fight in their sector (see federationRetaliation), so law-abiding
+// traders cross Federation space unharmed.
 func (u *UniverseType) hostileBattlegroup(p *Player, sector int) *Battlegroup {
 	for _, bg := range u.Battlegroups.Battlegroups {
-		if bg.Sector == sector && bg.Owner != p.Id {
+		if bg.Sector == sector && bg.Owner != p.Id && !u.IsFederationOwned(bg.Owner) {
 			return bg
 		}
 	}

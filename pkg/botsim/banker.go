@@ -19,7 +19,8 @@ type Banker struct {
 // NewBanker builds a Banker brain.
 func NewBanker(name string, rng *rand.Rand) *Banker {
 	t := NewTrader(name, "banker", rng)
-	t.reinvestReserve = 1 << 30 // banks instead of buying holds/fighters at Sol
+	t.reinvestReserve = 1 << 30 // banks surplus instead of growing the ship
+	t.fighterGoalRatio = 0.3    // a light escort; its wealth is safe in the bank, not the hull
 	return &Banker{Trader: t, keepAboard: 15000}
 }
 
@@ -28,6 +29,9 @@ func NewBanker(name string, rng *rand.Rand) *Banker {
 func (b *Banker) Plan(v *View) Action {
 	if !v.Self.HasTurns() {
 		return pass()
+	}
+	if a, ok := b.survivalReflexes(v); ok {
+		return a // flee, restock, and buy Emergency Warp insurance before banking
 	}
 	if bank := v.Mem.NearestServicePort(v.Self.Sector, galwar.Interstel); bank != 0 {
 		switch {

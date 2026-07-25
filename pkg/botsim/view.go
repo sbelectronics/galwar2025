@@ -87,6 +87,7 @@ type BattlegroupView struct {
 	Owner     galwar.PlayerId
 	OwnerName string
 	Mine      bool
+	Protector bool // a Federation patrol: guards the sector, only fights aggressors
 	Fighters  int
 	Mines     int
 }
@@ -164,6 +165,7 @@ type Prices struct {
 	Mine        int
 	Genesis     int
 	Scanner     int
+	Escape      int // cost_of_escape: an Emergency Warp device
 	TurnsPerDay int
 	TargetFloor int // faction_target_floor: no faction targets a player below this
 	StartingKit int // approximate value of a fresh starter ship

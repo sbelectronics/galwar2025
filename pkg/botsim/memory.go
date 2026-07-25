@@ -15,11 +15,25 @@ type Memory struct {
 	warps   map[int][]int       // sector -> warps personally seen from it
 	visited map[int]bool        // sectors the bot has stood in
 	ports   map[int]*PortMemo   // sector -> remembered port
+	planets map[int]*PlanetMemo // sector -> remembered planet
 	threats map[int]*threatMemo // sector -> most recent hostile battlegroup sighting
 
 	// staleThreatDays is how long a battlegroup sighting blocks routing before
 	// it decays to mere rumor (groups get destroyed, reinforced, or inherited).
 	staleThreatDays int
+}
+
+// PlanetMemo is a remembered planet. Garrison/KnownDefense are populated only
+// when the bot owns it or carried a Planetary Scanner when it saw it; otherwise
+// a would-be conqueror is guessing at the defenses.
+type PlanetMemo struct {
+	Sector       int
+	Owner        galwar.PlayerId
+	OwnerName    string
+	Mine         bool
+	Garrison     int
+	KnownDefense bool
+	SeenDay      int
 }
 
 // PortMemo is a remembered port. Full is true once the bot has stood in the
@@ -65,6 +79,7 @@ func NewMemory(staleDays int) *Memory {
 		warps:           map[int][]int{},
 		visited:         map[int]bool{},
 		ports:           map[int]*PortMemo{},
+		planets:         map[int]*PlanetMemo{},
 		threats:         map[int]*threatMemo{},
 		staleThreatDays: staleDays,
 	}
@@ -84,12 +99,17 @@ func (m *Memory) Observe(sv SectorView, self galwar.PlayerId, day int, full bool
 	for _, pv := range sv.Ports {
 		m.recordPort(pv, day, full)
 	}
+	for _, pl := range sv.Planets {
+		m.recordPlanet(pl, day)
+	}
 	// refresh (or clear) the threat record for this sector from what we see now.
 	// A minefield (mines, no fighters) is just as deadly on entry as a fighter
 	// group, so both count.
 	var worst *threatMemo
 	for _, bg := range sv.Battlegroups {
-		if bg.Mine || bg.Owner == self || bg.Fighters+bg.Mines <= 0 {
+		// a Federation patrol guards the sector and only fights aggressors, so
+		// it is not a threat to a peaceful bot routing through
+		if bg.Mine || bg.Protector || bg.Owner == self || bg.Fighters+bg.Mines <= 0 {
 			continue
 		}
 		if worst == nil || bg.Fighters+bg.Mines > worst.Fighters+worst.Mines {
@@ -135,6 +155,42 @@ func (m *Memory) recordPort(pv PortView, day int, full bool) {
 		pm.Docked = true
 	}
 	m.ports[pv.Sector] = pm
+}
+
+// recordPlanet folds a planet sighting into memory, keeping the best defense
+// knowledge (a scanner reading beats a blind guess).
+func (m *Memory) recordPlanet(pv PlanetView, day int) {
+	pm := &PlanetMemo{
+		Sector:       pv.Sector,
+		Owner:        pv.Owner,
+		OwnerName:    pv.OwnerName,
+		Mine:         pv.Mine,
+		Garrison:     pv.Fighters,
+		KnownDefense: pv.KnownDefense,
+		SeenDay:      day,
+	}
+	if existing := m.planets[pv.Sector]; existing != nil && existing.KnownDefense && !pv.KnownDefense {
+		// keep the scanned garrison figure, but refresh owner and timestamp
+		pm.Garrison = existing.Garrison
+		pm.KnownDefense = true
+	}
+	m.planets[pv.Sector] = pm
+}
+
+// Planet returns the remembered planet in a sector, or nil.
+func (m *Memory) Planet(sector int) *PlanetMemo { return m.planets[sector] }
+
+// ForeignPlanets returns every remembered planet the bot doesn't own, sorted by
+// sector for stable iteration (deterministic target selection).
+func (m *Memory) ForeignPlanets() []*PlanetMemo {
+	var out []*PlanetMemo
+	for _, p := range m.planets {
+		if !p.Mine {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Sector < out[j].Sector })
+	return out
 }
 
 // TradingPorts returns every remembered trading port, sorted by sector so

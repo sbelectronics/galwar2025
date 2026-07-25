@@ -18,7 +18,7 @@ type DefensiveTrader struct {
 // NewDefensiveTrader builds a DefensiveTrader brain.
 func NewDefensiveTrader(name string, rng *rand.Rand) *DefensiveTrader {
 	t := NewTrader(name, "defensive", rng)
-	t.holdPct = 40 // divert more reinvestment into fighters for defense
+	t.fighterGoalRatio = 0.8 // a strong escort; garrisons the surplus into ports
 	return &DefensiveTrader{Trader: t, garrisonBase: 100, garrisonCap: 2000}
 }
 
@@ -26,6 +26,9 @@ func NewDefensiveTrader(name string, rng *rand.Rand) *DefensiveTrader {
 func (d *DefensiveTrader) Plan(v *View) Action {
 	if !v.Self.HasTurns() {
 		return pass()
+	}
+	if a, ok := d.survivalReflexes(v); ok {
+		return a
 	}
 	s := v.Self.Sector
 	// only at one of the two home ports, only outside fed space (galactic law
@@ -40,9 +43,11 @@ func (d *DefensiveTrader) Plan(v *View) Action {
 }
 
 // garrison deposits fighters into this sector's defense force up to a target
-// that grows with net worth, always keeping the fighter floor aboard.
+// that grows with net worth, always keeping the ship's own escort goal aboard
+// (so it garrisons only genuine surplus and doesn't fight the rebalancer).
 func (d *DefensiveTrader) garrison(v *View) (Action, bool) {
-	if v.Self.Fighters <= d.fighterFloor {
+	keep := d.fighterGoal(v)
+	if v.Self.Fighters <= keep {
 		return Action{}, false
 	}
 	target := d.garrisonBase + v.Self.Value/2000
@@ -52,7 +57,7 @@ func (d *DefensiveTrader) garrison(v *View) (Action, bool) {
 	current := ownForceFighters(v.Here)
 	total := v.Self.Fighters + current
 	desired := target
-	if cap := total - d.fighterFloor; desired > cap {
+	if cap := total - keep; desired > cap {
 		desired = cap
 	}
 	if desired <= current {

@@ -133,6 +133,10 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 	// then let the active ones take their turn
 	u.runFactionAI(now)
 
+	// re-station the Federation patrol in the fed core (sectors 1-10),
+	// replacing fighters worn down by combat overnight (MAINT2.PAS move_feds)
+	u.deployFederationGarrisons()
+
 	// drop delivered news older than a week (the original's trim_message
 	// used 3 days; we're a little more generous)
 	u.trimNews(now.Add(-7 * 24 * time.Hour).Unix())

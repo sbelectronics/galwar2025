@@ -72,6 +72,12 @@ func (u *UniverseType) SeedDefaultConfig() {
 		"dormant_days":          "5",
 		"expire_days":           "30",
 		"admins":                "",
+		// Federation patrol: fighters the Federation re-stations nightly in the
+		// fed core (sectors 1-10). Sol (sector 1, the HQ) holds the heaviest
+		// garrison. Combat there is allowed, but the patrol retaliates against
+		// aggressors - so the core is dangerous to attack in, not a safe bunker.
+		"fed_garrison_hq":   "5000",
+		"fed_garrison_core": "2000",
 		// The Interstel bank: interest percent per nightly maintenance, and the
 		// balance ceiling that earns it (credits above the cap earn nothing -
 		// the anti-money-printer, see bank.go).

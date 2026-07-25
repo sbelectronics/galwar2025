@@ -2,6 +2,7 @@ package webserver
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -57,11 +58,18 @@ type wsClient struct {
 
 func dialGame(t *testing.T, base string, user string) *wsClient {
 	t.Helper()
+	return dialGameQuery(t, base, "user="+url.QueryEscape(user))
+}
+
+// dialGameQuery dev-auths with an arbitrary /auth/dev query (e.g. "player=..."),
+// then opens a game WebSocket on the resulting session cookie.
+func dialGameQuery(t *testing.T, base string, query string) *wsClient {
+	t.Helper()
 
 	// dev-auth to get the session cookie
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
-	resp, err := client.Get(base + "/auth/dev?user=" + url.QueryEscape(user))
+	resp, err := client.Get(base + "/auth/dev?" + query)
 	if err != nil {
 		t.Fatalf("dev auth: %v", err)
 	}
@@ -174,6 +182,140 @@ func TestWebSysopBanFlow(t *testing.T) {
 	v2 := dialGame(t, base, "victim@example.com")
 	v2.expect("suspended")
 	v2.conn.Close()
+}
+
+// devLogin performs an /auth/dev request with the given query and returns the
+// response plus the cookie jar (which holds the session cookie on success).
+func devLogin(t *testing.T, base, query string) (*http.Response, *cookiejar.Jar) {
+	t.Helper()
+	jar, _ := cookiejar.New(nil)
+	// don't follow the redirect to "/"; we only care about the auth step
+	client := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	resp, err := client.Get(base + "/auth/dev?" + query)
+	if err != nil {
+		t.Fatalf("dev login %q: %v", query, err)
+	}
+	return resp, jar
+}
+
+func TestDevImpersonateExistingPlayer(t *testing.T) {
+	_, _, base, cleanup := testServer(t)
+	defer cleanup()
+
+	// a player registers via the synthetic path, choosing a handle
+	c := dialGame(t, base, "real@example.com")
+	c.expect("Choose your handle:")
+	c.send("Captain Nemo")
+	c.expect("Welcome aboard")
+	c.expect("Main Command")
+	c.send("q")
+	c.conn.Close()
+
+	// now impersonate them by handle - no knowledge of their email/sub needed
+	c2 := dialGameQuery(t, base, "player="+url.QueryEscape("Captain Nemo"))
+	c2.expect("Welcome back, Captain Nemo!")
+	c2.expect("Main Command")
+	c2.conn.Close()
+
+	// an unknown handle is a clean 404, not a new registration
+	resp, _ := devLogin(t, base, "player="+url.QueryEscape("Nobody At All"))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("impersonating an unknown handle = %d; want 404", resp.StatusCode)
+	}
+}
+
+func TestDevAuthSecretGate(t *testing.T) {
+	u := galwar.NewUniverse()
+	u.Generate(100)
+	u.SeedDefaultConfig()
+	u.Start()
+	store, err := galwar.OpenStore(filepath.Join(t.TempDir(), "galwar.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	srv, err := New(context.Background(), Config{
+		Universe: u, Store: store, DevAuth: true, DevAuthSecret: "s3cret", IdleTimeout: 30 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	defer func() { srv.CloseAllSessions(); ts.Close() }()
+
+	// missing key -> 403, no session cookie
+	resp, jar := devLogin(t, ts.URL, "user=alice")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("no key = %d; want 403", resp.StatusCode)
+	}
+	if u, _ := url.Parse(ts.URL); len(jar.Cookies(u)) != 0 {
+		t.Errorf("a rejected login still set a cookie")
+	}
+
+	// wrong key -> 403
+	resp, _ = devLogin(t, ts.URL, "user=alice&key=nope")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("wrong key = %d; want 403", resp.StatusCode)
+	}
+
+	// right key -> redirect to "/" with a session cookie
+	resp, jar = devLogin(t, ts.URL, "user=alice&key=s3cret")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Errorf("right key = %d; want 302", resp.StatusCode)
+	}
+	u2, _ := url.Parse(ts.URL)
+	if len(jar.Cookies(u2)) == 0 {
+		t.Errorf("correct key did not set a session cookie")
+	}
+}
+
+func TestDevPickerListsPlayers(t *testing.T) {
+	_, u, base, cleanup := testServer(t)
+	defer cleanup()
+
+	c := dialGame(t, base, "picked@example.com")
+	c.expect("Choose your handle:")
+	c.send("Ada Lovelace")
+	c.expect("Main Command")
+	c.send("q")
+	c.conn.Close()
+
+	resp, _ := devLogin(t, base, "")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("picker page = %d; want 200", resp.StatusCode)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(body), "Ada Lovelace") {
+		t.Errorf("picker page did not list the registered player; body:\n%s", body)
+	}
+	if !strings.Contains(string(body), "player=Ada") {
+		t.Errorf("picker page has no impersonation link for the player; body:\n%s", body)
+	}
+
+	// a dead player must still be listed (flagged) - you impersonate them to
+	// test reconstruction-after-death, so they can't drop off the leaderboard.
+	u.Do(func() {
+		if p := u.Players.GetByEmail("picked@example.com"); p != nil {
+			p.DiedAt = time.Now().Unix()
+		}
+	})
+	resp2, _ := devLogin(t, base, "")
+	defer resp2.Body.Close()
+	body2, _ := io.ReadAll(resp2.Body)
+	if !strings.Contains(string(body2), "Ada Lovelace") {
+		t.Errorf("picker dropped a dead player; body:\n%s", body2)
+	}
+	if !strings.Contains(string(body2), "dead") {
+		t.Errorf("picker did not flag the dead player; body:\n%s", body2)
+	}
 }
 
 func TestWebEndToEnd(t *testing.T) {

@@ -1,6 +1,7 @@
 package galwar
 
 import (
+	"math/rand"
 	"testing"
 	"time"
 )
@@ -9,6 +10,10 @@ import (
 
 func computerUniverse(t *testing.T) (*UniverseType, *Player) {
 	t.Helper()
+	// seed generation so the computer-report tests see a fixed universe (one
+	// that has a reachable port for every good); otherwise NearestPort's
+	// "find an ore-seller" assertion is at the mercy of the global RNG state.
+	rand.Seed(1)
 	u := NewUniverse()
 	u.Generate(80)
 	u.SeedDefaultConfig()
