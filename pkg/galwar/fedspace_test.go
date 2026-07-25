@@ -2,8 +2,9 @@ package galwar
 
 import "testing"
 
-// TestFedSpaceGarrisonDeployed checks that generation stations the Federation
-// patrol in the fed core, with the heaviest garrison at Sol.
+// TestFedSpaceGarrisonDeployed checks that deployFederationGarrisons (run each
+// nightly maintenance, not at generation) stations the Federation patrol in the
+// fed core, with the heaviest garrison at Sol.
 func TestFedSpaceGarrisonDeployed(t *testing.T) {
 	u := NewUniverse()
 	u.Generate(100)

@@ -105,7 +105,7 @@ func notableLine(e Event) string {
 	case "stuck":
 		return fmt.Sprintf("STUCK %s: %v", e.Bot, e.Extra["detail"])
 	case "error_unexpected":
-		return fmt.Sprintf("ERROR %s: %v", e.Bot, e.Extra["detail"])
+		return fmt.Sprintf("ERROR %s: %v (ctx: %s)", e.Bot, e.Extra["error"], oneLine(fmt.Sprint(e.Extra["tail"]), 120))
 	default:
 		return fmt.Sprintf("%s %s %v", e.Bot, e.Ev, e.Extra)
 	}

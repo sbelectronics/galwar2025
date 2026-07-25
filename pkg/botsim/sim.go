@@ -255,6 +255,7 @@ func New(cfg Config) (*sim, error) {
 	galwar.Now = s.clock
 
 	if err := s.buildFleet(); err != nil {
+		galwar.Now = s.prevNow // don't leave the global clock mutated on the error path
 		return nil, err
 	}
 	s.sched = newScheduler(s, cfg.Concurrent)
