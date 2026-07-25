@@ -7,9 +7,9 @@ import (
 )
 
 // sweepInvariants asserts global truths over the whole universe after each
-// day's maintenance, with no bot active. It is where ChaosMonkey earns its
-// keep: an action that quietly corrupts state is caught here within a day, even
-// if nothing complained at the time (PLAN-BOTS.md 5).
+// day's maintenance, with no bot active. An action that quietly corrupts state
+// is caught here within a day, even if nothing complained at the time
+// (PLAN-BOTS.md 5).
 func (s *sim) sweepInvariants(day int) {
 	var problems []string
 	report := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }

@@ -17,7 +17,7 @@ var chaosCommands = []string{
 // every ensuing prompt from a generator biased toward plausible-but-edgy values.
 // It expects errors and ignores them; its finding class is a panic, hang, or
 // state corruption, caught by the invariant sweep (PLAN-BOTS.md 3.8). It is not
-// a Trader - it has no strategy at all.
+// a Trader - it has no strategy.
 type ChaosMonkey struct {
 	name       string
 	rng        *rand.Rand

@@ -33,7 +33,7 @@ func (d *DefensiveTrader) Plan(v *View) Action {
 	s := v.Self.Sector
 	// only at one of the two home ports, only outside fed space (galactic law
 	// forbids leaving forces in sectors 1-10), and only when no foreign force
-	// is present (which would make the [F] command bail before our answer)
+	// is present (which would make the [F] command bail before the answer)
 	if (s == d.pairA || s == d.pairB) && s > 10 && !foreignForce(v.Here) {
 		if a, ok := d.garrison(v); ok {
 			return a
@@ -44,7 +44,7 @@ func (d *DefensiveTrader) Plan(v *View) Action {
 
 // garrison deposits fighters into this sector's defense force up to a target
 // that grows with net worth, always keeping the ship's own escort goal aboard
-// (so it garrisons only genuine surplus and doesn't fight the rebalancer).
+// (so it garrisons only surplus and doesn't fight the rebalancer).
 func (d *DefensiveTrader) garrison(v *View) (Action, bool) {
 	keep := d.fighterGoal(v)
 	if v.Self.Fighters <= keep {

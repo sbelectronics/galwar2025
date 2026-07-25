@@ -39,7 +39,7 @@ func (e *Explorer) Plan(v *View) Action {
 			}
 		case port.IsTrading() && v.Self.Sector != e.lastStop:
 			e.lastStop = v.Self.Sector
-			return e.dockTrade(v, port) // peddle: a bet that a port ahead buys this
+			return e.dockTrade(v, port) // peddle, betting a port ahead buys this
 		}
 	}
 	// press on to the next unexplored sector, one careful hop at a time (travel

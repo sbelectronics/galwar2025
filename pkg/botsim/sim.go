@@ -115,7 +115,7 @@ func (b *bot) loop() {
 		if !b.sim.sched.finishDay(b, true) {
 			return
 		}
-		// woken into a new day; the day-start ritual already reconstructed us
+		// woken into a new day; the day-start ritual already reconstructed the bot
 	}
 }
 
@@ -247,9 +247,9 @@ func New(cfg Config) (*sim, error) {
 	}
 	s.log = NewLogger(evFile, evFile)
 
-	// The synthetic clock is installed by Run(), not here, so merely constructing
-	// a sim has no global side effects. buildFleet only registers players, which
-	// don't read galwar.Now, so it is safe to build under the production clock.
+	// The synthetic clock is installed by Run, not here. buildFleet only registers
+	// players, which don't read galwar.Now, so building under the production clock
+	// is fine.
 	if err := s.buildFleet(); err != nil {
 		return nil, err
 	}
@@ -280,7 +280,7 @@ func (s *sim) tick(d time.Duration) {
 	s.clockMu.Lock()
 	defer s.clockMu.Unlock()
 	next := s.simNow.Add(d)
-	// keep within ~23h of the day's start so we never trip RunDailyMaintenance
+	// keep within ~23h of the day's start so it never trips RunDailyMaintenance
 	dayStart := s.baseEpoch.Add(time.Duration(s.day-1) * 24 * time.Hour)
 	if limit := dayStart.Add(23 * time.Hour); next.After(limit) {
 		next = limit
@@ -318,11 +318,10 @@ func snapshotPrices(u *galwar.UniverseType) Prices {
 // scheduler, ticks maintenance between days, and writes the final artifacts.
 // Returns the number of findings recorded.
 func (s *sim) Run() (findings int, err error) {
-	// Install the synthetic clock for the life of the run, and restore the
-	// production clock on return so a sim never leaves galwar.Now pointing at a
-	// dead simulation (matters for back-to-back runs). The engine reads galwar.Now
-	// everywhere it needs wall time; pointing it at the sim clock is what makes
-	// dormancy, interest, restock, and faction quiet-days experience compressed days.
+	// Install the synthetic clock for the life of the run and restore the
+	// production clock on return. The engine reads galwar.Now wherever it needs
+	// wall time; the sim clock is what compresses dormancy, interest, restock, and
+	// faction quiet-days into fast days.
 	s.prevNow = galwar.Now
 	galwar.Now = s.clock
 	defer func() { galwar.Now = s.prevNow }()

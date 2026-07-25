@@ -20,7 +20,7 @@ type Banker struct {
 func NewBanker(name string, rng *rand.Rand) *Banker {
 	t := NewTrader(name, "banker", rng)
 	t.reinvestReserve = 1 << 30 // banks surplus instead of growing the ship
-	t.fighterGoalRatio = 0.3    // a light escort; its wealth is safe in the bank, not the hull
+	t.fighterGoalRatio = 0.3    // a light escort; the wealth is in the bank, not the hull
 	return &Banker{Trader: t, keepAboard: 15000}
 }
 

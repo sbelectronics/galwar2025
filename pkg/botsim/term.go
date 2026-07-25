@@ -57,8 +57,8 @@ func (t *botTerm) Printf(format string, args ...any) {
 }
 
 // ReadLine feeds the next input token. Queued tokens (mid-action answers) are
-// served directly; an empty queue means we're at a boundary - either the main
-// prompt (plan the next action, pacing the scheduler) or, if not, a desync.
+// served directly; an empty queue means a boundary - either the main prompt
+// (plan the next action, pacing the scheduler) or, if not, a desync.
 func (t *botTerm) ReadLine() (string, error) {
 	atMain := bytes.Contains(t.pending.Bytes(), []byte(mainPromptMarker))
 	t.pending.Reset()

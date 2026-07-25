@@ -51,7 +51,7 @@ func (a *Aggressor) Plan(v *View) Action {
 	if sr, ok := a.insureEmwarp(v); ok {
 		return sr
 	}
-	a.reviewLastInvasion(v) // did our last assault take the planet, or should we cool it?
+	a.reviewLastInvasion(v) // record the outcome of the last assault and cool that planet
 
 	// prioritize a Planetary Scanner: it's what lets the Aggressor pick winnable
 	// invasions instead of bleeding fighters against fortresses blind. Until it
@@ -73,7 +73,7 @@ func (a *Aggressor) Plan(v *View) Action {
 			return act
 		}
 	}
-	// standing on a colony we hold: reinforce it so it isn't retaken
+	// standing on an owned colony: reinforce it so it isn't retaken
 	if act, ok := a.holdPlanet(v); ok {
 		return act
 	}
@@ -90,8 +90,8 @@ func (a *Aggressor) Plan(v *View) Action {
 	if act, ok := a.chargeForce(v); ok {
 		return act
 	}
-	// with a scanner in hand, march on the nearest colony we've scanned and know
-	// we can take (no speculative marches on fortresses we can't read)
+	// with a scanner in hand, march on the nearest scanned colony it can take
+	// (no speculative marches on unreadable fortresses)
 	if haveScanner {
 		if act, ok := a.huntPlanet(v); ok {
 			return act
@@ -100,10 +100,10 @@ func (a *Aggressor) Plan(v *View) Action {
 	return a.Trader.Plan(v)
 }
 
-// reviewLastInvasion rests the planet we just assaulted for a while, win or
-// lose. A win means we hold it (garrison it and move on to the next target); a
-// loss means it beat us (don't charge back in). Either way, cooling it stops the
-// aggressor from thrashing on one colony and spreads its conquest across the map.
+// reviewLastInvasion rests the last-assaulted planet for a while, win or lose.
+// On a win the bot holds it (garrison it and move to the next target); on a loss
+// it should not charge back in. Either way, cooling the planet stops the bot from
+// thrashing on one colony and spreads its conquest across the map.
 func (a *Aggressor) reviewLastInvasion(v *View) {
 	if a.lastInvaded == 0 {
 		return
@@ -112,8 +112,8 @@ func (a *Aggressor) reviewLastInvasion(v *View) {
 	a.lastInvaded = 0
 }
 
-// canTake reports whether we out-gun a planet's garrison by the required margin,
-// using the scanned figure when known and a conservative guess otherwise.
+// canTake reports whether the bot out-guns a planet's garrison by the required
+// margin, using the scanned figure when known and a conservative guess otherwise.
 func (a *Aggressor) canTake(knownDefense bool, garrison, myFighters int) bool {
 	est := a.unknownGuess
 	if knownDefense {
@@ -130,7 +130,7 @@ func (a *Aggressor) invade(v *View) (Action, bool) {
 			continue
 		}
 		if a.coolPlanets[pl.Sector] > v.Day {
-			continue // it beat us recently; leave it be
+			continue // beaten here recently; leave it be
 		}
 		if !a.canTake(pl.KnownDefense, pl.Fighters, v.Self.Fighters) {
 			continue
@@ -173,9 +173,8 @@ func (a *Aggressor) buyScanner(v *View) (Action, bool) {
 }
 
 // huntPlanet marches on the nearest remembered colony the Aggressor has scanned
-// and knows it can take - a deliberate campaign of conquest rather than waiting
-// to stumble on one. It only targets scanner-known planets, so it never bleeds
-// fighters marching blind into a fortress.
+// and can take, rather than waiting to stumble on one. It only targets
+// scanner-known planets, so it never marches blind into a fortress.
 func (a *Aggressor) huntPlanet(v *View) (Action, bool) {
 	cur := v.Self.Sector
 	best, bestDist := 0, 1<<30
@@ -184,7 +183,7 @@ func (a *Aggressor) huntPlanet(v *View) (Action, bool) {
 			continue
 		}
 		if !pl.KnownDefense || a.coolPlanets[pl.Sector] > v.Day {
-			continue // unscanned, or recently taken/lost/repelled us
+			continue // unscanned, or recently taken/lost/repelled
 		}
 		if !a.canTake(true, pl.Garrison, v.Self.Fighters) {
 			continue
@@ -200,7 +199,7 @@ func (a *Aggressor) huntPlanet(v *View) (Action, bool) {
 	if best == 0 {
 		return Action{}, false
 	}
-	a.job, a.dest = "", 0 // drop the trade goal; we're on campaign
+	a.job, a.dest = "", 0 // drop the trade goal to march on the target
 	return a.moveToward(v, best), true
 }
 
@@ -233,7 +232,7 @@ func (a *Aggressor) holdPlanet(v *View) (Action, bool) {
 func (a *Aggressor) attackShip(v *View) (Action, bool) {
 	best, bestIdx := -1, -1
 	for i, sh := range v.Here.Ships {
-		if sh.Value < v.Prices.TargetFloor { // don't farm newbies (mirrors the faction floor)
+		if sh.Value < v.Prices.TargetFloor { // don't farm newbies (the floor the NPC factions use)
 			continue
 		}
 		est := estFighters(sh.Value, v.Prices.Fighter)
@@ -268,7 +267,7 @@ func (a *Aggressor) chargeForce(v *View) (Action, bool) {
 			if float64(v.Self.Fighters) < a.forceMargin*float64(bg.Fighters) {
 				continue
 			}
-			a.job, a.dest = "", 0 // abandon the trade goal; we're hunting
+			a.job, a.dest = "", 0 // abandon the trade goal to pursue the attack
 			return act("attack", "m", strconv.Itoa(w)).
 				withDetail(map[string]any{"charge_sector": w, "enemy_fighters": bg.Fighters,
 					"my_fighters": v.Self.Fighters}), true
@@ -279,8 +278,8 @@ func (a *Aggressor) chargeForce(v *View) (Action, bool) {
 
 // estFighters converts a public net-worth estimate into a guess of a ship's
 // fighter strength. Fighters are only a fraction of a player's value (which also
-// counts cargo, holds, and bank), so this deliberately underestimates - the
-// Aggressor will sometimes bite off more than it can chew, which is the point.
+// counts cargo, holds, and bank), so this deliberately underestimates: the
+// Aggressor errs toward picking fights rather than avoiding them.
 func estFighters(value, costFighter int) int {
 	if costFighter <= 0 {
 		costFighter = 98

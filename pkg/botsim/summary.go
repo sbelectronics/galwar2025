@@ -48,8 +48,7 @@ func (s *sim) emitScoreboard(day int) {
 }
 
 // captureFactionState emits an event whenever a faction wakes or sleeps, so the
-// digest shows the NPC-AI reacting to a busy world (its whole design premise,
-// never before exercised at scale).
+// digest shows the NPC-AI reacting to a busy world.
 func (s *sim) captureFactionState(day int) {
 	if s.factionPrev == nil {
 		// every fresh universe starts with both factions dormant, so "0" is the

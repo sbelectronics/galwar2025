@@ -102,9 +102,9 @@ func (m *Memory) Observe(sv SectorView, self galwar.PlayerId, day int, full bool
 	for _, pl := range sv.Planets {
 		m.recordPlanet(pl, day)
 	}
-	// refresh (or clear) the threat record for this sector from what we see now.
-	// A minefield (mines, no fighters) is just as deadly on entry as a fighter
-	// group, so both count.
+	// refresh (or clear) the threat record for this sector from current
+	// perception. A minefield (mines, no fighters) is just as deadly on entry as
+	// a fighter group, so both count.
 	var worst *threatMemo
 	for _, bg := range sv.Battlegroups {
 		// a Federation patrol guards the sector and only fights aggressors, so
@@ -119,7 +119,7 @@ func (m *Memory) Observe(sv SectorView, self galwar.PlayerId, day int, full bool
 	if worst != nil {
 		m.threats[sv.Sector] = worst
 	} else {
-		// we can see the sector and there is no hostile group: clear any stale record
+		// sector is visible and holds no hostile group: clear any stale record
 		delete(m.threats, sv.Sector)
 	}
 }
@@ -143,7 +143,7 @@ func (m *Memory) recordPort(pv PortView, day int, full bool) {
 		Full:    pv.Full,
 		SeenDay: day,
 	}
-	// don't let a headline-only re-sighting erase full commerce we already have
+	// don't let a headline-only re-sighting erase full commerce already recorded
 	if existing != nil && existing.Full && !pv.Full {
 		existing.SeenDay = day
 		if len(pv.Sells) > 0 {

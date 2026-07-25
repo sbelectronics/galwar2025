@@ -118,8 +118,8 @@ func (p *PlanetBuilder) feed(v *View, pl PlanetView) (Action, bool) {
 		return act("planet_transfer", "l", "f", strconv.Itoa(leave), "l").
 			withDetail(map[string]any{"sector": pl.Sector, "leave_fighters": leave}), true
 	}
-	// dump cargo to the colony (grows production), then leave - but only if we
-	// are actually carrying something
+	// dump cargo to the colony (grows production), then leave - but only when
+	// carrying something
 	if v.Self.Holds-v.Self.FreeHolds > 0 {
 		return act("planet_transfer", "l", "t", "y", "l").
 			withDetail(map[string]any{"sector": pl.Sector, "cargo": true}), true

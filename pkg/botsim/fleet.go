@@ -136,8 +136,8 @@ func (s *sim) buildFleet() error {
 }
 
 // seedKnownMap pre-populates every bot's memory with the full port map (as if
-// each had a map website), for fast economy-convergence experiments. The
-// default is honest discovery; this is the -knownmap escape hatch.
+// each had a map website), for fast economy-convergence experiments. Enabled by
+// -knownmap; the default is honest discovery.
 func (s *sim) seedKnownMap() {
 	s.u.Do(func() {
 		for sec := 1; sec < len(s.u.Sectors); sec++ {

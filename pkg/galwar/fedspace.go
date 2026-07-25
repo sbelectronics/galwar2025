@@ -2,14 +2,12 @@ package galwar
 
 import "fmt"
 
-// Federation space (sectors 1-10) protection. The original 1986 game did not
-// forbid combat here; instead the Federation stationed fighter garrisons in the
-// core sectors every night (MAINT2.PAS move_feds) and let those fighters deter
-// aggression. This restores that model: combat in fed space is allowed, but the
-// Federation patrol retaliates against anyone who starts a fight there, and it
-// re-deploys its garrisons every maintenance. A hard no-combat rule just taught
-// everyone to idle in sector 1 where they could never be touched; a garrison
-// makes the core dangerous to attack in without making it a perfect bunker.
+// Federation space (sectors 1-10) protection. As in the original (MAINT2.PAS
+// move_feds), combat here is not forbidden; instead the Federation stations
+// fighter garrisons in the core sectors every night and those fighters deter
+// aggression. Combat in fed space is allowed, but the Federation patrol
+// retaliates against anyone who starts a fight there, and re-deploys its
+// garrisons every maintenance.
 
 // FederationPlayer returns the Federation NPC record, or nil if it doesn't
 // exist yet.

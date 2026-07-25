@@ -152,7 +152,7 @@ func (s *Server) lookupPlayer(sub, email string) *galwar.Player {
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 4096,
-	// default CheckOrigin: same-host only, which is what we want
+	// default CheckOrigin: same-host only, as required
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {

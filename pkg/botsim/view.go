@@ -138,8 +138,7 @@ func (s SelfView) HasTurns() bool { return s.Turns > 0 || s.BankedTurns > 0 }
 // View is the complete, legitimately-knowable snapshot handed to a Brain at
 // each decision point. The harness builds it under one Universe.Do, folds its
 // perception into the bot's Memory, then calls Plan. Brains are pure functions
-// of a View: no engine access, no screen text - which makes them unit-testable
-// in isolation.
+// of a View: no engine access, no screen text.
 type View struct {
 	Self       SelfView
 	Here       SectorView         // current sector: always fully visible

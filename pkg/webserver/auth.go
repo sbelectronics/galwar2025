@@ -156,9 +156,8 @@ func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {
 //	                             (a brand-new email registers a new player).
 //	/auth/dev                  - a picker page listing every player to impersonate.
 //
-// Because a login is just a session cookie, opening different players in
-// separate browser profiles / private windows lets you drive several of them at
-// once through the real game UI.
+// A login is just a session cookie, so different players opened in separate
+// browser profiles or private windows run as independent sessions.
 func (s *Server) handleDevAuth(w http.ResponseWriter, r *http.Request) {
 	if !s.cfg.DevAuth {
 		http.NotFound(w, r)
@@ -210,9 +209,9 @@ func (s *Server) devAuthKeyOK(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // isLoopbackRequest reports whether the request's source address is a loopback
-// IP (127.0.0.0/8 or ::1). Note: behind a same-host reverse proxy every request
-// looks like loopback, which is why the keyless path also requires a non-https
-// BaseURL - the two checks together cover both direct-bind and proxied shapes.
+// IP (127.0.0.0/8 or ::1). Behind a same-host reverse proxy every request looks
+// like loopback, so the keyless path also requires a non-https BaseURL to cover
+// both direct-bind and proxied deployments.
 func isLoopbackRequest(r *http.Request) bool {
 	ip := net.ParseIP(clientIP(r))
 	return ip != nil && ip.IsLoopback()
