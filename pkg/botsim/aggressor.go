@@ -60,7 +60,7 @@ func (a *Aggressor) Plan(v *View) Action {
 	if haveScanner {
 		a.reinvestReserve = 15000
 	} else {
-		a.reinvestReserve = v.Prices.Scanner + a.scannerReserve
+		a.reinvestReserve = v.SolCost(v.Prices.Scanner) + a.scannerReserve
 	}
 
 	// too weak to fight: fall back to the Trader (restock/retreat/trade/rebuild)
@@ -149,7 +149,7 @@ func (a *Aggressor) invade(v *View) (Action, bool) {
 // Bounded so it never loops buying zero; falls through to trading if it can't
 // reach the shop or pay.
 func (a *Aggressor) buyScanner(v *View) (Action, bool) {
-	if v.Self.Money < v.Prices.Scanner+a.scannerReserve {
+	if v.Self.Money < v.SolCost(v.Prices.Scanner)+a.scannerReserve {
 		return Action{}, false // still saving up
 	}
 	shop := v.Mem.NearestServicePort(v.Self.Sector, galwar.AmazingDevices)

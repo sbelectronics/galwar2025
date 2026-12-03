@@ -109,10 +109,11 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 	// increase_planets (MAINT1.PAS:161-227); a dormant owner's planets keep
 	// producing at their frozen rate but stop compounding (Tier-1 dormancy)
 	maxMines := u.ConfigInt("planet_max_mines", 1000)
+	maxProd := u.ConfigInt("planet_max_prod", 20000)
 	for _, p := range u.Planets.Planets {
 		owner := u.Players.GetById(p.Owner)
 		frozen := owner != nil && u.IsDormant(owner, now)
-		growPlanet(p, maxMines, frozen)
+		growPlanet(p, maxMines, maxProd, frozen)
 	}
 
 	// Tier-2 dormancy: forfeit the assets of the long-absent and reset them
@@ -155,10 +156,19 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 //   - fighter/mine production derives from the weighted commodity index
 //     t = ore/4 + org/2 + eqp; fighters = t/5, mines = t/1000
 //
+// Deviation, deliberate: each commodity's production rate is hard-capped at
+// maxProd (config planet_max_prod; <= 0 disables). The original's compounding
+// works out to ~10%/day growth with no ceiling short of the 1.5e9 stockpile
+// cap - survivable only because universes were reset. In a persistent world
+// it runs away, so production levels off at the cap and stockpiles then grow
+// linearly. A rate already above the cap is clamped down before it accrues.
+//
 // When frozen (a dormant owner), stockpiles still accrue at the current rate
-// but the rate itself stops compounding and the derived production stops
-// recalculating - the planet coasts instead of snowballing while unattended.
-func growPlanet(p *Planet, maxMines int, frozen bool) {
+// but the rate itself stops compounding - the planet coasts instead of
+// snowballing while unattended. Derived fighter/mine production is always
+// recalculated from the (possibly frozen) rates, so a clamped or damaged
+// planet's weapon output follows its commodity output.
+func growPlanet(p *Planet, maxMines, maxProd int, frozen bool) {
 	ore := p.GetCommodity(ORE)
 	org := p.GetCommodity(ORGANICS)
 	eqp := p.GetCommodity(EQUIPMENT)
@@ -167,6 +177,23 @@ func growPlanet(p *Planet, maxMines int, frozen bool) {
 
 	if ore == nil || org == nil || eqp == nil {
 		return // not a producing planet; nothing to grow
+	}
+
+	capProd := func(c *Commodity) bool {
+		if maxProd > 0 && c.Prod > maxProd {
+			c.Prod = maxProd
+			return true
+		}
+		return false
+	}
+	// a planet over the cap (grown before the cap existed, or the cap was
+	// lowered) is clamped before today's accrual, weapons included
+	clamped := false
+	for _, c := range []*Commodity{ore, org, eqp} {
+		clamped = capProd(c) || clamped
+	}
+	if clamped {
+		setWeaponProd(fighters, mines, ore, org, eqp)
 	}
 
 	for _, c := range []*Commodity{ore, org, eqp} {
@@ -179,16 +206,21 @@ func growPlanet(p *Planet, maxMines int, frozen bool) {
 		mines.Quantity = min(mines.Quantity+mines.Prod, maxMines)
 	}
 
-	if frozen {
-		return
-	}
-
-	for _, c := range []*Commodity{ore, org, eqp} {
-		if c.Quantity > c.Prod*10 {
-			c.Prod += (c.Quantity - c.Prod*10) / 10
+	if !frozen {
+		for _, c := range []*Commodity{ore, org, eqp} {
+			if c.Quantity > c.Prod*10 {
+				c.Prod += (c.Quantity - c.Prod*10) / 10
+			}
+			capProd(c)
 		}
 	}
 
+	setWeaponProd(fighters, mines, ore, org, eqp)
+}
+
+// setWeaponProd derives fighter and mine production from the commodity rates:
+// t = ore/4 + org/2 + eqp; fighters = t/5, mines = t/1000 (MAINT1.PAS:201-207).
+func setWeaponProd(fighters, mines, ore, org, eqp *Commodity) {
 	t := int(math.Round(float64(ore.Prod)/4 + float64(org.Prod)/2 + float64(eqp.Prod)))
 	if fighters != nil {
 		fighters.Prod = t / 5

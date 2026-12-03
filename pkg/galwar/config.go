@@ -53,8 +53,12 @@ func (u *UniverseType) SeedDefaultConfig() {
 		"starting_fighters":     "200",
 		"turns_per_day":         "250",
 		"planet_max_mines":      "1000",
+		"planet_max_prod":       "20000",
 		"cost_of_repair":        "250",
 		"max_holds":             "16384",
+		"fed_tax_min_pct":       "55",  // Federation sale floor for the poorest (price_fix)
+		"fed_tax_max_pct":       "200", // Federation tax ceiling for the richest
+		"genesis_price_scale":   "5",   // k-th planet held costs base*(1+k/scale)^2; 0 = flat
 		"cost_of_fighter":       "98",
 		"cost_of_hold":          "500",
 		"cost_of_mine":          "15000",

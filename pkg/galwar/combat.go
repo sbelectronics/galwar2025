@@ -175,8 +175,7 @@ func (u *UniverseType) resolveKill(killer *Player, victim *Player, now int64, re
 	// salvage 30-99% of the victim's holds
 	pct := rand.Intn(70) + 30
 	salvage := victim.GetQuantity(HOLDS) * pct / 100
-	maxHolds := u.ConfigInt("max_holds", 16384)
-	if room := maxHolds - killer.GetQuantity(HOLDS); salvage > room {
+	if room := u.HoldsRoom(killer); salvage > room {
 		salvage = room
 	}
 	if salvage > 0 {
@@ -202,8 +201,7 @@ func (u *UniverseType) resolveKillReversed(killer *Player, victim *Player, now i
 
 	pct := rand.Intn(70) + 30
 	salvage := victim.GetQuantity(HOLDS) * pct / 100
-	maxHolds := u.ConfigInt("max_holds", 16384)
-	if room := maxHolds - killer.GetQuantity(HOLDS); salvage > room {
+	if room := u.HoldsRoom(killer); salvage > room {
 		salvage = room
 	}
 	if salvage > 0 {

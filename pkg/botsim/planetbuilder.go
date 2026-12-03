@@ -52,7 +52,7 @@ func (p *PlanetBuilder) Plan(v *View) Action {
 	}
 
 	// 2. buy a Genesis Device at Sol once it can spare the credits
-	if !haveDevice && !ownPlanet && v.Self.Money >= v.Prices.Genesis+p.minTradeReserve {
+	if !haveDevice && !ownPlanet && v.Self.Money >= v.GenesisCost()+p.minTradeReserve {
 		if sol := v.Mem.NearestServicePort(v.Self.Sector, galwar.Sol); sol != 0 {
 			if v.Self.Sector == sol {
 				if a, ok := p.buyGenesis(v); ok {

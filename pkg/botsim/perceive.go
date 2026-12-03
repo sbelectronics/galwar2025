@@ -23,7 +23,7 @@ func perceive(b *bot, day int, simNow time.Time) *View {
 	u.Do(func() {
 		p := b.player
 		v.NumSectors = len(u.Sectors) - 1
-		v.Self = selfView(u, p)
+		v.Self = selfView(u, p, simNow)
 		v.Here = sectorView(u, p, p.Sector, simNow, true)
 
 		// scans reveal adjacent sectors, but only with working sensors - a bot
@@ -51,7 +51,7 @@ func perceive(b *bot, day int, simNow time.Time) *View {
 	return v
 }
 
-func selfView(u *galwar.UniverseType, p *galwar.Player) SelfView {
+func selfView(u *galwar.UniverseType, p *galwar.Player, now time.Time) SelfView {
 	s := SelfView{
 		Name:        p.GetName(),
 		Sector:      p.Sector,
@@ -69,6 +69,13 @@ func selfView(u *galwar.UniverseType, p *galwar.Player) SelfView {
 		EnginesOK:   p.Systems[galwar.SysEngines] == 0,
 		Dead:        p.IsDead(),
 		Value:       u.PlayerValue(p),
+	}
+	// service-port quotes, as the Sol menu would show them
+	s.SolTax = u.FedTaxFactor(p, now)
+	if def := galwar.FindCommodityDef(galwar.GENESIS); def != nil {
+		gen := def.Commodity
+		gen.SellPrice = float64(u.ConfigInt("cost_of_genesis", 10000))
+		s.GenesisPrice = u.SolPriceAt(p, &gen, 1, s.SolTax) + 1 // +1: never short by rounding
 	}
 	for _, g := range tradeGoods {
 		s.Cargo[g] = p.GetQuantity(g)

@@ -598,12 +598,20 @@ func (c *ConsoleUI) DockServicePort(port *galwar.Port) {
 		c.printf("%sCommerce Report For %s: %s%s\n", Yellow, port.GetName(), galwar.Now().Format("2006-01-02 15:04:05"), Reset)
 		c.printf("\n")
 
+		// the Federation tax (price_fix, TWLIB1.PAS:1312) is announced up front
+		tax := c.Universe.FedTaxFactor(c.Player, galwar.Now())
+		if msg := galwar.FedTaxMessage(tax); msg != "" {
+			c.printf("%s%s%s\n\n", LightBlue, msg, Reset)
+		}
+
 		c.printf("%s##  Item name               Cost      Can Afford\n", Green)
 		c.printf("--  ----------------------  --------  ----------%s\n", White)
 
 		for i, cm := range port.Inventory {
-			canAfford := int(math.Floor(float64(c.Player.GetMoney()) / cm.EffectiveSellPrice()))
-			c.printf("%2d  %-22s %9d %11d\n", i+1, cm.Name, int(cm.GetPrice()), canAfford)
+			// price of the next unit (Genesis escalates with planets held)
+			price := c.Universe.SolPriceAt(c.Player, cm, 1, tax)
+			canAfford := c.Universe.SolAffordableAt(c.Player, cm, tax)
+			c.printf("%2d  %-22s %9d %11d\n", i+1, cm.Name, price, canAfford)
 			choices[fmt.Sprintf("%d", i+1)] = cm
 		}
 		repairCost := c.Universe.ConfigInt("cost_of_repair", 250)
@@ -633,21 +641,34 @@ func (c *ConsoleUI) DockServicePort(port *galwar.Port) {
 			continue
 		}
 
-		var canAfford int
+		var canAfford, next int
 		c.Universe.Do(func() {
-			canAfford = int(math.Floor(float64(c.Player.GetMoney()) / commodity.EffectiveSellPrice()))
+			tax := c.Universe.FedTaxFactor(c.Player, galwar.Now())
+			canAfford = c.Universe.SolAffordableAt(c.Player, commodity, tax)
+			next = c.Universe.SolPriceAt(c.Player, commodity, 1, tax)
 		})
 
+		if commodity.Name == galwar.GENESIS {
+			c.printf("\n%sThe Federation charges more for each planet you hold; your next Genesis Device costs %d.%s", Cyan, next, Reset)
+		}
 		qty, ok := c.PromptInt(fmt.Sprintf("\nYou can afford %d %s. How many do you want? ", canAfford, commodity.Name))
 		if !ok || qty <= 0 {
 			continue
 		}
 
+		var paid int
 		err := c.Universe.DoErr(func() error {
-			return c.Universe.TradeBuyNoLimit(commodity, c.Player, qty)
+			before := c.Player.GetMoney()
+			if err := c.Universe.TradeBuyNoLimit(commodity, c.Player, qty); err != nil {
+				return err
+			}
+			paid = before - c.Player.GetMoney()
+			return nil
 		})
 		if err != nil {
 			c.PrintError(err)
+		} else {
+			c.printf("You bought %d %s for %d credits.\n", qty, commodity.Name, paid)
 		}
 	}
 }
@@ -1288,7 +1309,7 @@ func (c *ConsoleUI) ShowUniverseStats() {
 		if def := galwar.FindCommodityDef(galwar.TURNS); def != nil {
 			turnPrice = int(def.SellPrice)
 		}
-		c.printf("%s\n%sSol prices:%s cargo hold %d, fighter %d, turn %d\n", Reset, Cyan, White,
+		c.printf("%s\n%sSol base prices (before Federation tax):%s cargo hold %d, fighter %d, turn %d\n", Reset, Cyan, White,
 			c.Universe.ConfigInt("cost_of_hold", 500),
 			c.Universe.ConfigInt("cost_of_fighter", 98),
 			turnPrice)

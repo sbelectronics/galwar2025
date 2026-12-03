@@ -131,10 +131,16 @@ freighter fills its holds in one visit instead of a hundred.
 
 Three special ports live in Federation space, all free to dock and turn-less:
 
-  SOL (sector 1) - Federation Operations. Buy cargo holds (500), fighters (98),
-    turns (1,500 each), Genesis Devices (10,000), mines (15,000), and the
-    stockpile weapons: Plasma (56,000), Pulsar bombs (215,000), Emergency Warp
-    (27,000). Sol also does full ship repairs, per point of damage.
+  SOL (sector 1) - Federation Operations. Buy cargo holds (500, up to 16,384
+    per ship), fighters (98), turns (1,500 each), Genesis Devices (from
+    10,000), mines (15,000), and the stockpile weapons: Plasma (56,000), Pulsar
+    bombs (215,000), Emergency Warp (27,000). Sol also does full ship repairs,
+    per point of damage.
+
+    Those are base prices. The Federation taxes the rich and helps the poor:
+    if you're worth more than the average trader, everything at Sol and the
+    device shop costs more (up to double); if you're worth less, you get a
+    sale (up to 45% off). Repairs are never taxed.
 
   AMAZING DEVICES - the device shop. See the Devices section.
 
@@ -144,13 +150,15 @@ Three special ports live in Federation space, all free to dock and turn-less:
     when you die; credits in the bank are not. Decide how much to keep liquid.`},
 
 	{"Planets", `
-A Genesis Device (10,000 at Sol) founds a planet in your current sector, if
-you're outside Federation space and no planet is there already. Name it and
-it's yours.
+A Genesis Device (from 10,000 at Sol) founds a planet in your current sector,
+if you're outside Federation space and no planet is there already. Name it and
+it's yours. Each planet you hold makes the next Genesis Device dearer - the
+Federation frowns on empires - so your first few planets are cheap and your
+fiftieth is not.
 
 Planets produce Ore, Organics, and Equipment on their own each night, and the
-production compounds as stockpiles grow - a mature planet is a fortune that
-mines itself. Land on your planet (the L command) to run it: take cargo off,
+production compounds as stockpiles grow, up to 20,000 a day of each - a
+mature planet is a fortune that mines itself. Land on your planet (the L command) to run it: take cargo off,
 transfer cargo and fighters on, and garrison it with fighters against invaders.
 A planet grows its own minefield too, given time - production turns out mines
 along with everything else - so a mature world defends itself twice over.

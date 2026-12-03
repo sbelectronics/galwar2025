@@ -56,7 +56,7 @@ func (e *Explorer) buyScanner(v *View, port PortView) (Action, bool) {
 		return Action{}, false
 	}
 	idx := port.MenuIndex(galwar.PLANETSCANNER)
-	if idx == 0 || v.Self.Money < v.Prices.Scanner+5000 {
+	if idx == 0 || v.Self.Money < v.SolCost(v.Prices.Scanner)+5000 {
 		return Action{}, false
 	}
 	e.lastDockMoney = -1 // a device purchase is not a trading loss: recalibrate

@@ -180,7 +180,7 @@ func TestFactionStrikeSparesFedSpace(t *testing.T) {
 	}
 	// mayhem must skip fed-space players too, even above the floor
 	for i := 0; i < 20; i++ {
-		u.factionMayhem(cabal, fortress, now, 3)
+		u.factionMayhem(cabal, fortress, now, 3, nil)
 		if safe.IsDead() || safe.GetQuantity(FIGHTERS) != 500 {
 			t.Fatalf("mayhem attacked a fed-space player (round %d)", i)
 		}
@@ -202,9 +202,32 @@ func TestFactionMayhemSparesNewbies(t *testing.T) {
 
 	// hammer mayhem many times; the newbie must never be touched
 	for i := 0; i < 20; i++ {
-		u.factionMayhem(cabal, fortress, now, 3)
+		u.factionMayhem(cabal, fortress, now, 3, nil)
 		if newbie.GetQuantity(FIGHTERS) != 200 || newbie.IsDead() {
 			t.Fatalf("mayhem attacked a below-floor newbie (round %d)", i)
+		}
+	}
+}
+
+func TestFactionMayhemHonorsStruckSet(t *testing.T) {
+	u := factionUniverse(t)
+	now := time.Now()
+	cabal := u.EnsureNPC("cabal")
+	fortress := u.gateFactionPlanet(cabal, 5000000, cabalStrongholdName, 15000)
+
+	// two worthy targets in open space; one is already marked struck this cycle
+	marked := makeActivePlayer(t, u, "Marked Man", "m@x.com", 900000, now)
+	marked.MoveTo(40)
+	marked.SetQuantity(FIGHTERS, 3000)
+	other := makeActivePlayer(t, u, "Open Season", "o@x.com", 900000, now)
+	other.MoveTo(41)
+	other.SetQuantity(FIGHTERS, 3000)
+
+	struck := map[PlayerId]bool{marked.Id: true}
+	for i := 0; i < 20; i++ {
+		u.factionMayhem(cabal, fortress, now, 3, struck)
+		if marked.GetQuantity(FIGHTERS) != 3000 || marked.IsDead() {
+			t.Fatalf("mayhem struck a player already in the struck set (round %d)", i)
 		}
 	}
 }

@@ -7,6 +7,7 @@
 package botsim
 
 import (
+	"math"
 	"math/rand"
 	"time"
 
@@ -130,6 +131,12 @@ type SelfView struct {
 	EnginesOK   bool
 	Dead        bool
 	Value       int
+
+	// what the service ports (Sol, Amazing Devices) will actually charge this
+	// bot - the same figures a player reads off the menu. Zero means unknown
+	// (a hand-built View): the base price is assumed.
+	SolTax       float64 // Federation tax factor on service-port prices
+	GenesisPrice int     // taxed, escalated price of the next Genesis Device
 }
 
 // HasTurns reports whether the bot can still take a turn-spending action.
@@ -168,4 +175,34 @@ type Prices struct {
 	TurnsPerDay int
 	TargetFloor int // faction_target_floor: no faction targets a player below this
 	StartingKit int // approximate value of a fresh starter ship
+	MaxHolds    int // max_holds: Sol sells no holds past this (0 = unknown, no limit)
+}
+
+// SolCost is what one unit with the given base price costs this bot at a
+// service port, Federation tax included - rounded up, so a budget sized with
+// it never falls short at the till. Prices holds the base costs, which remain
+// the right basis for valuing what others own.
+func (v *View) SolCost(base int) int {
+	tax := v.Self.SolTax
+	if tax <= 0 {
+		tax = 1
+	}
+	return int(math.Ceil(float64(base) * tax))
+}
+
+// GenesisCost is the price of this bot's next Genesis Device: taxed, and
+// escalated by the planets it already holds.
+func (v *View) GenesisCost() int {
+	if v.Self.GenesisPrice > 0 {
+		return v.Self.GenesisPrice
+	}
+	return v.SolCost(v.Prices.Genesis)
+}
+
+// HoldsRoom is how many more cargo holds Sol will sell this bot.
+func (v *View) HoldsRoom() int {
+	if v.Prices.MaxHolds <= 0 {
+		return math.MaxInt32
+	}
+	return max(v.Prices.MaxHolds-v.Self.Holds, 0)
 }

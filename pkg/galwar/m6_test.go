@@ -139,7 +139,7 @@ func TestPlanetFreezeWhileDormant(t *testing.T) {
 
 	// active owner: prod ramps
 	u.TouchLastSeen(owner, now.Unix())
-	growPlanet(planet, 1000, false)
+	growPlanet(planet, 1000, 0, false)
 	rampedProd := planet.GetCommodity(ORE).Prod
 	if rampedProd <= 1 {
 		t.Fatalf("active planet prod did not ramp: %d", rampedProd)
@@ -149,7 +149,7 @@ func TestPlanetFreezeWhileDormant(t *testing.T) {
 	planet.SetQuantity(ORE, 999999)
 	frozenProd := planet.GetCommodity(ORE).Prod
 	qtyBefore := planet.GetQuantity(ORE)
-	growPlanet(planet, 1000, true)
+	growPlanet(planet, 1000, 0, true)
 	if planet.GetCommodity(ORE).Prod != frozenProd {
 		t.Errorf("frozen planet prod changed: %d -> %d", frozenProd, planet.GetCommodity(ORE).Prod)
 	}

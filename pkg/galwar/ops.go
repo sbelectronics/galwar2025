@@ -97,11 +97,34 @@ func (u *UniverseType) TradeBuyNoLimit(commodity *Commodity, player InventoryInt
 	if err := checkAlive(player); err != nil {
 		return err
 	}
-	if err := TradeBuyNoLimit(commodity, player, quantity); err != nil {
+	// Sol caps a ship's cargo holds at max_holds, as the original did
+	// (SOLPORT.PAS:252: "You can only have a maximum of 16384 holds").
+	if commodity.Name == HOLDS && quantity > u.HoldsRoom(player) {
+		return NewGameError(ErrNotEnoughHolds, fmt.Sprintf("You can only have a maximum of %d holds.", u.MaxHolds()))
+	}
+	// players pay the Federation-taxed, Genesis-escalated price (fedtax.go)
+	totalPrice := commodity.GetSellPrice(quantity)
+	if p, ok := player.(*Player); ok {
+		totalPrice = u.SolPrice(p, commodity, quantity)
+	}
+	if err := tradeBuyAtPrice(commodity, player, quantity, totalPrice); err != nil {
 		return err
 	}
 	u.MarkDirty()
 	return nil
+}
+
+// MaxHolds is the most cargo holds a ship may carry (config max_holds;
+// the original's ginfo.maxholds, default 16384).
+func (u *UniverseType) MaxHolds() int {
+	return u.ConfigInt("max_holds", 16384)
+}
+
+// HoldsRoom is how many more holds the player may acquire before reaching
+// MaxHolds; never negative (a ship already over the cap from before the cap
+// was enforced keeps its holds but can't add more).
+func (u *UniverseType) HoldsRoom(player InventoryInterface) int {
+	return max(u.MaxHolds()-player.GetQuantity(HOLDS), 0)
 }
 
 // TradeBuy: Buy goods from a port to a player
@@ -159,10 +182,13 @@ func TradeSell(name string, port PortInterface, player InventoryInterface, quant
 // No port quanity to check or adjust
 
 func TradeBuyNoLimit(commodity *Commodity, player InventoryInterface, quantity int) error {
+	return tradeBuyAtPrice(commodity, player, quantity, commodity.GetSellPrice(quantity))
+}
+
+func tradeBuyAtPrice(commodity *Commodity, player InventoryInterface, quantity, totalPrice int) error {
 	if quantity < 0 {
 		return NewGameError(ErrNegativeQuantity, "You can't buy a negative quantity.")
 	}
-	totalPrice := commodity.GetSellPrice(quantity)
 	if player.GetMoney() < totalPrice {
 		return NewGameError(ErrNotEnoughMoney, "You don't have enough credits.")
 	}

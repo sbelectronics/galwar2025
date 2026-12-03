@@ -160,7 +160,7 @@ func (t *Trader) rebalanceFighters(v *View) (Action, bool) {
 	if v.Self.Fighters >= goal {
 		return Action{}, false
 	}
-	if v.Self.Money < 3000+10*v.Prices.Fighter {
+	if v.Self.Money < 3000+10*v.SolCost(v.Prices.Fighter) {
 		return Action{}, false // can't afford a meaningful buy; earn first
 	}
 	sol := v.Mem.NearestServicePort(v.Self.Sector, galwar.Sol)
@@ -178,7 +178,7 @@ func (t *Trader) rebalanceFighters(v *View) (Action, bool) {
 	if idx == 0 {
 		return Action{}, false
 	}
-	afford := (v.Self.Money - 3000) / max1(v.Prices.Fighter)
+	afford := (v.Self.Money - 3000) / max1(v.SolCost(v.Prices.Fighter))
 	qty := goal - v.Self.Fighters
 	if qty > afford {
 		qty = afford
@@ -216,7 +216,7 @@ func (t *Trader) insureEmwarp(v *View) (Action, bool) {
 	if !t.needsEmwarp(v) {
 		return Action{}, false
 	}
-	cost := max1(v.Prices.Escape)
+	cost := max1(v.SolCost(v.Prices.Escape))
 	if v.Self.Money < cost+3000 {
 		return Action{}, false // can't afford one yet; trade to earn (reinvest is paused)
 	}
@@ -383,7 +383,7 @@ func (t *Trader) solReinvest(v *View, port PortView) Action {
 	if surplus < 0 {
 		surplus = 0
 	}
-	holdQty := surplus / max1(v.Prices.Hold)
+	holdQty := min(surplus/max1(v.SolCost(v.Prices.Hold)), v.HoldsRoom())
 	tokens := []string{"p"}
 	if idx := port.MenuIndex(galwar.HOLDS); idx > 0 && holdQty > 0 {
 		tokens = append(tokens, strconv.Itoa(idx), strconv.Itoa(holdQty))

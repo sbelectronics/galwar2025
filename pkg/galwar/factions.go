@@ -126,6 +126,11 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 	// a per-stronghold fighter ceiling shared by every gated faction planet
 	strongholdCap := u.ConfigInt("cabal_max_planet_fighters", 15000)
 
+	// no player is struck more than once per maintenance cycle: the leader hunt,
+	// the Cabal's mayhem, and the Renegades' mayhem all draw from a shared set, so
+	// a top player can't burn several Emergency Warps in a single night.
+	struck := map[PlayerId]bool{}
+
 	if cabalActive {
 		cabal := u.EnsureNPC("cabal")
 		targetVal := leaderValue * u.ConfigInt("cabal_scale_pct", 35) / 100
@@ -136,16 +141,16 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 			if u.factionStrike(cabal, fortress, leader, fortress.GetQuantity(FIGHTERS)/2, unix) {
 				events++
 			}
+			struck[leader.Id] = true // the direct strike is the leader's one hit
 		}
-		// plus a little mayhem against random worthy players (the leader hunted
-		// above may be re-rolled here - the Cabal is not tidy about it)
-		events += u.factionMayhem(cabal, fortress, now, 2)
+		// plus a little mayhem against other worthy players
+		events += u.factionMayhem(cabal, fortress, now, 2, struck)
 	}
 
 	if renActive {
 		ren := u.EnsureNPC("renegades")
 		fortress := u.gateFactionPlanet(ren, u.ConfigInt("ren_target_value", 134000), renegadeNestName, strongholdCap)
-		events += u.factionMayhem(ren, fortress, now, 2)
+		events += u.factionMayhem(ren, fortress, now, 2, struck)
 	}
 
 	// Federation active military: erode the Cabal while it's loose
@@ -312,8 +317,10 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 // factionMayhem strikes up to count random worthy (above-floor, non-dormant)
 // players with a force proportional to each target - a fair fight, not a
 // massacre. Players below faction_target_floor (newbies and freshly
-// reconstructed players) are never chosen. Returns strikes resolved.
-func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time.Time, count int) int {
+// reconstructed players) are never chosen, nor is anyone already in struck (hit
+// earlier this cycle); each target it does hit is added to struck. struck may be
+// nil. Returns strikes resolved.
+func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time.Time, count int, struck map[PlayerId]bool) int {
 	if fortress == nil {
 		return 0
 	}
@@ -326,9 +333,12 @@ func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time
 		if inFedSpace(p.Sector) || u.PlayerValue(p) < floor {
 			continue
 		}
+		if struck[p.Id] {
+			continue // already hit this cycle; don't pile on
+		}
 		targets = append(targets, p)
 	}
-	struck := 0
+	hit := 0
 	for i := 0; i < count && len(targets) > 0; i++ {
 		if fortress.GetQuantity(FIGHTERS) < 1 {
 			break
@@ -344,9 +354,12 @@ func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time
 			force = 100
 		}
 		u.factionStrike(faction, fortress, t, force, now.Unix())
-		struck++
+		if struck != nil {
+			struck[t.Id] = true
+		}
+		hit++
 	}
-	return struck
+	return hit
 }
 
 // fedCounterCabal is the Federation's war on the Cabal: each active night it

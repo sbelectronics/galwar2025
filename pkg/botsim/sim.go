@@ -311,6 +311,7 @@ func snapshotPrices(u *galwar.UniverseType) Prices {
 		TurnsPerDay: u.ConfigInt("turns_per_day", 250),
 		TargetFloor: u.ConfigInt("faction_target_floor", 200000),
 		StartingKit: kit,
+		MaxHolds:    u.MaxHolds(),
 	}
 }
 
