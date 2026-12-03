@@ -99,17 +99,22 @@ func (u *UniverseType) SeedDefaultConfig() {
 		// NPC faction AI. Factions are dormant until the world
 		// is populated and someone worth challenging emerges; they sleep again
 		// if activity falls off. No calendar activation.
-		"cabal_min_players":         "3",
-		"cabal_wake_value":          "536000", // ~8x starting kit
-		"cabal_sleep_value":         "268000", // ~4x kit (hysteresis low end)
-		"cabal_scale_pct":           "35",     // Cabal target strength, % of leader value
-		"cabal_max_planet_fighters": "15000",  // per-stronghold fighter ceiling (Cabal reaches it; Renegades stay below)
-		"ren_min_players":           "2",
-		"ren_target_value":          "134000", // ~2x starting kit; a gentle low bar
-		"faction_quiet_days":        "3",      // no logins this long -> all factions sleep
-		"faction_target_floor":      "200000", // ~3x kit; no faction targets a player below this
-		"cabal_active":              "0",      // faction state (persisted)
-		"ren_active":                "0",
+		"cabal_min_players":           "3",
+		"cabal_wake_value":            "536000",  // ~8x starting kit
+		"cabal_sleep_value":           "268000",  // ~4x kit (hysteresis low end)
+		"cabal_scale_pct":             "35",      // Cabal target strength, % of leader value
+		"cabal_max_planet_fighters":   "15000",   // Renegade nest fighter ceiling (the Cabal's scales with the leader)
+		"cabal_fighter_limit":         "5000000", // safety stop on the Cabal's leader-scaled ceiling; 0 = none
+		"cabal_attack_top_player_pct": "15",      // leader strike: random 0..this % of the stronghold (do_cabal)
+		"ren_min_players":             "2",
+		"ren_target_value":            "134000", // ~2x starting kit; a gentle low bar
+		"faction_raids_per_night":     "1",      // mayhem raids per active faction per night
+		"faction_raid_min_pct":        "25",     // raid fleet: random min..max % of the target's fighters
+		"faction_raid_max_pct":        "50",
+		"faction_quiet_days":          "3",      // no logins this long -> all factions sleep
+		"faction_target_floor":        "200000", // ~3x kit; no faction targets a player below this
+		"cabal_active":                "0",      // faction state (persisted)
+		"ren_active":                  "0",
 	}
 	if u.Config == nil {
 		u.Config = map[string]string{}

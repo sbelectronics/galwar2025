@@ -133,10 +133,99 @@ func TestGateFactionPlanetProportional(t *testing.T) {
 		t.Errorf("stronghold fighters = %d; want ~3571 (proportional to a modest leader)", fighters)
 	}
 
-	// a huge leader is capped, not a runaway
+	// the maxFighters argument still bounds the top-up
 	u.gateFactionPlanet(cabal, 100000000, cabalStrongholdName, 15000)
-	if got := u.factionStronghold(cabal, cabalStrongholdName).GetQuantity(FIGHTERS); got != u.ConfigInt("cabal_max_planet_fighters", 15000) {
-		t.Errorf("stronghold not capped for a huge leader: %d", got)
+	if got := u.factionStronghold(cabal, cabalStrongholdName).GetQuantity(FIGHTERS); got != 15000 {
+		t.Errorf("stronghold not held to maxFighters: %d", got)
+	}
+}
+
+// The Cabal's ceiling is 35% of the leader's value in fighters, as the
+// original's GatePlanet scaled it - no flat 15,000 - with a safety stop.
+func TestCabalCeilingScalesWithLeader(t *testing.T) {
+	u := factionUniverse(t)
+	for _, tc := range []struct{ leader, want int }{
+		{1_000_000, 3571},
+		{5_000_000, 17857},
+		{100_000_000, 357142},
+		{0, 0},
+	} {
+		if got := u.cabalFighterCeiling(tc.leader); got != tc.want {
+			t.Errorf("ceiling for leader %d = %d; want %d", tc.leader, got, tc.want)
+		}
+	}
+	// the safety stop
+	if got := u.cabalFighterCeiling(100_000_000_000); got != 5_000_000 {
+		t.Errorf("ceiling for a 100B leader = %d; want the 5,000,000 stop", got)
+	}
+	u.SetConfig("cabal_fighter_limit", "0")
+	if got := u.cabalFighterCeiling(100_000_000_000); got != 357_142_857 {
+		t.Errorf("unlimited ceiling = %d", got)
+	}
+}
+
+// Only stronghold fighters count toward the gate: stockpiles and inherited
+// planets (value that fights no one) don't stop the top-up.
+func TestGateCountsOnlyStrongholdFighters(t *testing.T) {
+	u := factionUniverse(t)
+	cabal := u.EnsureNPC("cabal")
+	fortress := u.gateFactionPlanet(cabal, 350000, cabalStrongholdName, 1_000_000)
+	fortress.SetQuantity(EQUIPMENT, 50_000_000) // a never-harvested hoard
+	u.NewPlanet(cabal.Id, 41, "Inherited").SetQuantity(FIGHTERS, 90_000)
+	fortress.SetQuantity(FIGHTERS, 100)
+
+	u.gateFactionPlanet(cabal, 350000, cabalStrongholdName, 1_000_000)
+	if got := fortress.GetQuantity(FIGHTERS); got != 3571 {
+		t.Errorf("stronghold topped up to %d; want 3571 despite the hoard", got)
+	}
+}
+
+// Ceilings are enforced every night, asleep or awake, so a dormant faction's
+// stronghold can't stockpile its own production.
+func TestStrongholdCeilingWhileAsleep(t *testing.T) {
+	u := factionUniverse(t)
+	now := time.Now()
+	makeActivePlayer(t, u, "Leader", "l@x.com", 1_000_000, now) // too few players: Cabal sleeps
+	cabal := u.EnsureNPC("cabal")
+	fortress := u.gateFactionPlanet(cabal, 350000, cabalStrongholdName, 1_000_000)
+	fortress.SetQuantity(FIGHTERS, 2_000_000)
+	ren := u.EnsureNPC("renegades")
+	nest := u.gateFactionPlanet(ren, 134000, renegadeNestName, 15000)
+	nest.SetQuantity(FIGHTERS, 900_000)
+
+	u.runFactionAI(now)
+	if u.ConfigInt("cabal_active", 0) != 0 {
+		t.Fatalf("Cabal woke; this test needs it asleep")
+	}
+	leader := u.PlayerValue(u.topActivePlayer(now))
+	if got, want := fortress.GetQuantity(FIGHTERS), u.cabalFighterCeiling(leader); got != want {
+		t.Errorf("sleeping Cabal stronghold = %d; want trimmed to %d", got, want)
+	}
+	if got := nest.GetQuantity(FIGHTERS); got != 15000 {
+		t.Errorf("Renegade nest = %d; want trimmed to 15000", got)
+	}
+}
+
+// The leader strike is a random 0..15% of the stronghold, as in do_cabal.
+func TestCabalLeaderStrikeForce(t *testing.T) {
+	u := factionUniverse(t)
+	cabal := u.EnsureNPC("cabal")
+	fortress := u.gateFactionPlanet(cabal, 98*100_000, cabalStrongholdName, 1_000_000)
+	seenLow, seenHigh := false, false
+	for i := 0; i < 2000; i++ {
+		f := u.cabalLeaderStrikeForce(fortress)
+		if f < 0 || f > 15_000 {
+			t.Fatalf("strike force %d outside 0..15000", f)
+		}
+		seenLow = seenLow || f < 5_000
+		seenHigh = seenHigh || f > 10_000
+	}
+	if !seenLow || !seenHigh {
+		t.Errorf("strike force not spread over the range (low %v, high %v)", seenLow, seenHigh)
+	}
+	fortress.SetQuantity(FIGHTERS, 3)
+	if f := u.cabalLeaderStrikeForce(fortress); f != 0 {
+		t.Errorf("a near-empty stronghold sent %d", f)
 	}
 }
 
@@ -229,6 +318,44 @@ func TestFactionMayhemHonorsStruckSet(t *testing.T) {
 		if marked.GetQuantity(FIGHTERS) != 3000 || marked.IsDead() {
 			t.Fatalf("mayhem struck a player already in the struck set (round %d)", i)
 		}
+	}
+}
+
+// A mayhem raid sends 25-50% of the target's own fighters (at least 100), so
+// a defended player loses part of their escort but survives.
+func TestFactionRaidIsSurvivable(t *testing.T) {
+	u := factionUniverse(t)
+	now := time.Now()
+	cabal := u.EnsureNPC("cabal")
+	fortress := u.gateFactionPlanet(cabal, 98*1_000_000, cabalStrongholdName, 1_000_000)
+	mid := makeActivePlayer(t, u, "Mid", "m@x.com", 900000, now)
+	mid.MoveTo(40)
+
+	mid.SetQuantity(FIGHTERS, 4000)
+	for i := 0; i < 500; i++ {
+		if f := u.raidForce(mid); f < 1000 || f > 2000 {
+			t.Fatalf("raid force %d outside 25-50%% of 4000", f)
+		}
+	}
+	mid.SetQuantity(FIGHTERS, 0)
+	if f := u.raidForce(mid); f != 100 {
+		t.Errorf("raid on an undefended ship sent %d; want the 100 minimum", f)
+	}
+
+	deaths := 0
+	for i := 0; i < 200; i++ {
+		mid.SetQuantity(FIGHTERS, 4000)
+		u.factionMayhem(cabal, fortress, now, 1, nil)
+		if mid.IsDead() {
+			deaths++
+			mid.DiedAt = 0
+			mid.MoveTo(40)
+		} else if got := mid.GetQuantity(FIGHTERS); got == 4000 {
+			t.Fatalf("raid %d did no damage", i)
+		}
+	}
+	if deaths > 0 {
+		t.Errorf("a 4,000-fighter player died in %d of 200 raids; want none", deaths)
 	}
 }
 

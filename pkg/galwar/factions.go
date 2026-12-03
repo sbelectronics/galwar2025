@@ -123,34 +123,46 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 	unix := now.Unix()
 	events := 0
 
-	// a per-stronghold fighter ceiling shared by every gated faction planet
+	// Stronghold fighter ceilings. The Renegade nest keeps the flat base
+	// ceiling (its target value is flat too); the Cabal's scales with the
+	// leader. Both are enforced every night, awake or asleep: a stronghold is
+	// an ordinary producing planet, and left alone its own output would pile
+	// up past any ceiling - a sleeping faction would wake with a fleet that
+	// has nothing to do with the world it wakes into.
 	strongholdCap := u.ConfigInt("cabal_max_planet_fighters", 15000)
+	cabalCap := u.cabalFighterCeiling(leaderValue)
+	u.capStronghold("cabal", cabalStrongholdName, cabalCap)
+	u.capStronghold("renegades", renegadeNestName, strongholdCap)
 
 	// no player is struck more than once per maintenance cycle: the leader hunt,
 	// the Cabal's mayhem, and the Renegades' mayhem all draw from a shared set, so
 	// a top player can't burn several Emergency Warps in a single night.
 	struck := map[PlayerId]bool{}
+	// mayhem raids per active faction per night (was 2; softened for the mid-game)
+	raids := u.ConfigInt("faction_raids_per_night", 1)
 
 	if cabalActive {
 		cabal := u.EnsureNPC("cabal")
 		targetVal := leaderValue * u.ConfigInt("cabal_scale_pct", 35) / 100
-		fortress := u.gateFactionPlanet(cabal, targetVal, cabalStrongholdName, strongholdCap)
-		// hunt the leader with half the stronghold's fighters
+		fortress := u.gateFactionPlanet(cabal, targetVal, cabalStrongholdName, cabalCap)
+		// hunt the leader with a random share of the stronghold, as the
+		// original's do_cabal did (random(cabal_attack_top_player% of the
+		// fleet), MAINT2.PAS:511): a real threat a prepared leader survives
 		floor := u.ConfigInt("faction_target_floor", 200000)
 		if leader := u.topActivePlayer(now); fortress != nil && leader != nil && u.PlayerValue(leader) >= floor {
-			if u.factionStrike(cabal, fortress, leader, fortress.GetQuantity(FIGHTERS)/2, unix) {
+			if u.factionStrike(cabal, fortress, leader, u.cabalLeaderStrikeForce(fortress), unix) {
 				events++
 			}
 			struck[leader.Id] = true // the direct strike is the leader's one hit
 		}
 		// plus a little mayhem against other worthy players
-		events += u.factionMayhem(cabal, fortress, now, 2, struck)
+		events += u.factionMayhem(cabal, fortress, now, raids, struck)
 	}
 
 	if renActive {
 		ren := u.EnsureNPC("renegades")
 		fortress := u.gateFactionPlanet(ren, u.ConfigInt("ren_target_value", 134000), renegadeNestName, strongholdCap)
-		events += u.factionMayhem(ren, fortress, now, 2, struck)
+		events += u.factionMayhem(ren, fortress, now, raids, struck)
 	}
 
 	// Federation active military: erode the Cabal while it's loose
@@ -163,27 +175,24 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 	}
 }
 
-// gateFactionPlanet is the GatePlanet equivalent: if the faction's total value
-// is below targetValue, add fighters to its named stronghold (creating one if
-// needed) to close the gap - but no more than maxFighters, and never beyond the
-// gap itself. So a modest world gets a modest faction; the original's flat
-// 15,000-fighter floor is replaced by this proportional one.
+// gateFactionPlanet is the GatePlanet equivalent (MAINT2.PAS:21-93): it tops
+// the faction's named stronghold (creating one if needed) up toward
+// targetValue worth of fighters, but never past maxFighters.
+//
+// Deviation, deliberate: the original measured the faction's whole value -
+// stockpiles and every planet it owned - against the target. Here only the
+// stronghold's fighters count. A stronghold is never harvested, so its
+// stockpiles (and planets inherited from the dead, forfeitAssets) pile up
+// value that fights no one; counting them made the gate stop firing within a
+// few weeks and left the faction's real strength unrelated to the world.
 func (u *UniverseType) gateFactionPlanet(faction *Player, targetValue int, name string, maxFighters int) *Planet {
 	fortress := u.factionStronghold(faction, name)
-	if u.PlayerValue(faction) >= targetValue {
-		return fortress
-	}
-	deficit := targetValue - u.PlayerValue(faction)
-	want := deficit / u.ConfigInt("cost_of_fighter", 98)
-	// maxFighters is a ceiling on the stronghold's total fighters, not a
-	// per-night increment, so a runaway leader can't pump it up forever.
+	target := min(targetValue/max(u.ConfigInt("cost_of_fighter", 98), 1), maxFighters)
 	existing := 0
 	if fortress != nil {
 		existing = fortress.GetQuantity(FIGHTERS)
 	}
-	if existing+want > maxFighters {
-		want = maxFighters - existing
-	}
+	want := target - existing
 	if want < 1 {
 		return fortress
 	}
@@ -202,6 +211,46 @@ func (u *UniverseType) gateFactionPlanet(faction *Player, targetValue int, name 
 	fortress.AdjustQuantity(FIGHTERS, want)
 	u.MarkDirty()
 	return fortress
+}
+
+// cabalFighterCeiling is the most fighters the Cabal stronghold may hold:
+// cabal_scale_pct (35%) of the leader's value, in fighters - the same scale the
+// original's GatePlanet pumped the Cabal to, with no fixed ceiling - bounded
+// by cabal_fighter_limit as a safety stop (<= 0 means no stop).
+func (u *UniverseType) cabalFighterCeiling(leaderValue int) int {
+	c := leaderValue * u.ConfigInt("cabal_scale_pct", 35) / 100 / max(u.ConfigInt("cost_of_fighter", 98), 1)
+	if limit := u.ConfigInt("cabal_fighter_limit", 5000000); limit > 0 {
+		c = min(c, limit)
+	}
+	return max(c, 0)
+}
+
+// capStronghold trims a faction stronghold's fighters to its ceiling. Run
+// every night whatever the faction's state, after planets grow.
+func (u *UniverseType) capStronghold(kind, name string, ceiling int) {
+	faction := u.Players.GetBySub("npc:" + kind)
+	if faction == nil {
+		return
+	}
+	fortress := u.factionStronghold(faction, name)
+	if fortress == nil {
+		return
+	}
+	if f := fortress.GetQuantity(FIGHTERS); f > ceiling {
+		fortress.SetQuantity(FIGHTERS, ceiling)
+		u.MarkDirty()
+	}
+}
+
+// cabalLeaderStrikeForce is the fleet the Cabal sends at the leader: a random
+// 0..cabal_attack_top_player_pct (15%) of the stronghold, as in do_cabal's
+// random(round(cabal_attack_top_player/100 * fleet)) (MAINT2.PAS:511).
+func (u *UniverseType) cabalLeaderStrikeForce(fortress *Planet) int {
+	most := fortress.GetQuantity(FIGHTERS) * u.ConfigInt("cabal_attack_top_player_pct", 15) / 100
+	if most < 1 {
+		return 0
+	}
+	return rand.Intn(most + 1)
 }
 
 // factionStronghold returns the faction's dedicated stronghold - the planet it
@@ -315,9 +364,10 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 }
 
 // factionMayhem strikes up to count random worthy (above-floor, non-dormant)
-// players with a force proportional to each target - a fair fight, not a
-// massacre. Players below faction_target_floor (newbies and freshly
-// reconstructed players) are never chosen, nor is anyone already in struck (hit
+// players with a force sized by raidForce - a fraction of each target's own
+// fighters, a costly raid rather than a fight to the death. Players below
+// faction_target_floor (newbies and freshly reconstructed players) are never
+// chosen, nor is anyone already in struck (hit
 // earlier this cycle); each target it does hit is added to struck. struck may be
 // nil. Returns strikes resolved.
 func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time.Time, count int, struck map[PlayerId]bool) int {
@@ -349,17 +399,26 @@ func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time
 		t := targets[idx]
 		targets[idx] = targets[len(targets)-1]
 		targets = targets[:len(targets)-1]
-		force := t.GetQuantity(FIGHTERS) // proportional: roughly a fair fight
-		if force < 100 {
-			force = 100
-		}
-		u.factionStrike(faction, fortress, t, force, now.Unix())
+		u.factionStrike(faction, fortress, t, u.raidForce(t), now.Unix())
 		if struck != nil {
 			struck[t.Id] = true
 		}
 		hit++
 	}
 	return hit
+}
+
+// raidForce sizes a mayhem raid: a random faction_raid_min_pct..max_pct
+// (25-50%) of the target's own fighters, at least 100. Under the 50/50
+// attrition race a fleet that much smaller than the defender's almost never
+// wipes it out, so a raid costs a defended player a slice of their escort
+// rather than their ship - a tax on the mid-game, not a cull. A player above
+// the targeting floor with next to no fighters is still easy prey.
+func (u *UniverseType) raidForce(target *Player) int {
+	lo := u.ConfigInt("faction_raid_min_pct", 25)
+	hi := max(u.ConfigInt("faction_raid_max_pct", 50), lo)
+	pct := lo + rand.Intn(hi-lo+1)
+	return max(target.GetQuantity(FIGHTERS)*pct/100, 100)
 }
 
 // fedCounterCabal is the Federation's war on the Cabal: each active night it
