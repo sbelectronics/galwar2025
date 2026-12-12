@@ -133,7 +133,7 @@ func (b *bot) startSession() {
 // expectedErr is the set of engine error codes that are routine outcomes a bot
 // deliberately bumps into (can't afford, sold out, out of turns, killed). Any
 // other error suggests the bot built a malformed action - a finding worth
-// surfacing (PLAN-BOTS.md 5).
+// surfacing.
 var expectedErr = map[galwar.GameErrorCode]bool{
 	galwar.ErrNotEnoughMoney:    true,
 	galwar.ErrNotEnoughQuantity: true,

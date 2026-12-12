@@ -1,5 +1,5 @@
 // Package moderation is the layered player-handle (and, later, chat/mail
-// text) screening pipeline described in PLAN.md section 8:
+// text) screening pipeline:
 //
 //  1. syntactic allowlist - length, charset, shape. This alone closes ANSI
 //     injection and most formatting abuse by construction.
@@ -10,8 +10,8 @@
 // Layer 4 (uniqueness on the normal form) is the caller's job, since it
 // needs the player list: use Normalize for the comparison key. Layer 5 (an
 // async LLM check for the gray zone) is deliberately not implemented yet -
-// registration must never block on an API - and layer 6 (report/rename
-// sysop tooling) belongs to a later milestone.
+// registration must never block on an API. Layer 6 (report/rename sysop
+// tooling) lives in galwar/admin.go.
 package moderation
 
 import (

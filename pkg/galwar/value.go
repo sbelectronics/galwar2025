@@ -6,9 +6,9 @@ import (
 )
 
 // PlayerValue estimates a player's net worth, the basis for rankings - a
-// pared-down playerval (TWLIB1.PAS:1143-1226) covering what exists so far:
-// credits, ship contents at their Sol/market prices, and owned planets and
-// battlegroups. Devices, starbases, and the vault join in Phase C.
+// pared-down playerval (TWLIB1.PAS:1143-1226) covering what exists here:
+// credits, the bank balance, ship contents at their Sol/market prices, and
+// owned planets and battlegroups.
 func (u *UniverseType) PlayerValue(p *Player) int {
 	costFighter := u.ConfigInt("cost_of_fighter", 98)
 	costHold := u.ConfigInt("cost_of_hold", 500)

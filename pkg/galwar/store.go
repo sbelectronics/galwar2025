@@ -28,7 +28,7 @@ func boolToInt(b bool) int {
 // scale and flush rate. If it ever becomes a bottleneck, the upgrade path is
 // per-entity dirty tracking, not a schema change.
 
-const schemaVersion = "7"
+const schemaVersion = "8"
 
 // migration from v1 (M2): commodities gained a restock clock
 const schemaV1toV2 = `ALTER TABLE commodities ADD COLUMN last_restock INTEGER NOT NULL DEFAULT 0;`
@@ -69,6 +69,12 @@ const schemaV6toV7 = `
 ALTER TABLE players ADD COLUMN banked_turns INTEGER NOT NULL DEFAULT 0;
 `
 
+// migration from v7: the daily turn-purchase counter (turn_buy_limit).
+// Existing players start the day having bought none.
+const schemaV7toV8 = `
+ALTER TABLE players ADD COLUMN turns_bought INTEGER NOT NULL DEFAULT 0;
+`
+
 const storeSchema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -96,7 +102,8 @@ CREATE TABLE IF NOT EXISTS players (
 	-- deliberately differs with DEFAULT 1 to grandfather existing players
 	ever_moved   INTEGER NOT NULL DEFAULT 0,
 	bank_balance INTEGER NOT NULL DEFAULT 0,
-	banked_turns INTEGER NOT NULL DEFAULT 0
+	banked_turns INTEGER NOT NULL DEFAULT 0,
+	turns_bought INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS news (
 	player_id TEXT NOT NULL,
@@ -211,6 +218,7 @@ func OpenStore(path string) (*Store, error) {
 		"4": {schemaV4toV5, "5"},
 		"5": {schemaV5toV6, "6"},
 		"6": {schemaV6toV7, "7"},
+		"7": {schemaV7toV8, "8"},
 	}
 	for v != schemaVersion {
 		mig, ok := migrations[v]
@@ -280,12 +288,12 @@ func (s *Store) SaveUniverse(snap *Snapshot) error {
 		}
 	}
 
-	insPlayer, err := tx.Prepare(`INSERT INTO players (id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	insPlayer, err := tx.Prepare(`INSERT INTO players (id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns, turns_bought) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
 	for _, p := range snap.players {
-		if _, err := insPlayer.Exec(p.id, p.email, p.name, p.sector, p.money, p.googleSub, p.passHash, p.lastSeen, p.timesDied, p.diedAt, p.systems, boolToInt(p.banned), boolToInt(p.expired), boolToInt(p.everMoved), p.bankBalance, p.bankedTurns); err != nil {
+		if _, err := insPlayer.Exec(p.id, p.email, p.name, p.sector, p.money, p.googleSub, p.passHash, p.lastSeen, p.timesDied, p.diedAt, p.systems, boolToInt(p.banned), boolToInt(p.expired), boolToInt(p.everMoved), p.bankBalance, p.bankedTurns, p.turnsBought); err != nil {
 			return err
 		}
 	}
@@ -452,7 +460,7 @@ func (s *Store) LoadUniverse(u *UniverseType) (bool, error) {
 	}
 
 	// players
-	rows, err = s.db.Query(`SELECT id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns FROM players ORDER BY rowid`)
+	rows, err = s.db.Query(`SELECT id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns, turns_bought FROM players ORDER BY rowid`)
 	if err != nil {
 		return false, err
 	}
@@ -460,7 +468,7 @@ func (s *Store) LoadUniverse(u *UniverseType) (bool, error) {
 		p := &Player{}
 		var id, systems string
 		var banned, expired, everMoved int
-		if err := rows.Scan(&id, &p.Email, &p.Name, &p.Sector, &p.Money, &p.GoogleSub, &p.PassHash, &p.LastSeen, &p.TimesDied, &p.DiedAt, &systems, &banned, &expired, &everMoved, &p.BankBalance, &p.BankedTurns); err != nil {
+		if err := rows.Scan(&id, &p.Email, &p.Name, &p.Sector, &p.Money, &p.GoogleSub, &p.PassHash, &p.LastSeen, &p.TimesDied, &p.DiedAt, &systems, &banned, &expired, &everMoved, &p.BankBalance, &p.BankedTurns, &p.TurnsBought); err != nil {
 			rows.Close()
 			return false, err
 		}

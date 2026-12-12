@@ -27,6 +27,7 @@ type playerRow struct {
 	everMoved   bool
 	bankBalance int
 	bankedTurns int
+	turnsBought int
 }
 
 type newsRow struct {
@@ -181,6 +182,7 @@ func (u *UniverseType) Snapshot() *Snapshot {
 			everMoved:   p.EverMoved,
 			bankBalance: p.BankBalance,
 			bankedTurns: p.BankedTurns,
+			turnsBought: p.TurnsBought,
 		})
 		snapCommodities(&s.commodities, "player", string(p.Id), p.Inventory)
 	}

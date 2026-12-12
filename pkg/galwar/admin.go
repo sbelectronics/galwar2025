@@ -7,11 +7,10 @@ import (
 	"github.com/sbelectronics/galwar/pkg/moderation"
 )
 
-// Sysop tooling (PLAN.md section 8, layer 6): player reports, an audit trail,
-// and the admin actions - ban, force-rename - that act on them. Admins are
-// designated by the config "admins" key (a comma-separated list of emails),
-// so the operator bootstraps the first admin out-of-band and the rest is
-// in-game.
+// Sysop tooling: player reports, an audit trail, and the admin actions - ban,
+// force-rename - that act on them. Admins are designated by the config
+// "admins" key (a comma-separated list of emails), so the operator bootstraps
+// the first admin out-of-band and the rest is in-game.
 
 type Report struct {
 	Reporter string // reporter handle
@@ -84,12 +83,6 @@ func (u *UniverseType) auditRejection(actor, kind, input string, reason error) {
 		input = input[:80] + "..."
 	}
 	u.AddAudit(Now().Unix(), actor, "reject-"+kind, fmt.Sprintf("%q: %v", input, reason))
-}
-
-func (u *UniverseType) trimAudit() {
-	if len(u.Audit) > maxAuditEntries {
-		u.Audit = u.Audit[len(u.Audit)-maxAuditEntries:]
-	}
 }
 
 // FileReport records a player's report of another player.

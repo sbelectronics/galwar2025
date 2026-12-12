@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 
 	"gopkg.in/yaml.v2"
 )
@@ -301,61 +303,44 @@ func (u *UniverseType) GetObjectsInSector(sector int, kind string) []ObjectInter
 
 // Fun Fact: In 1986, My friend Greg wrote the Galwar Autopilot for me.
 // In 2025, I just hit CTRL-I and asked Copilot to implement single source
-// shortest paths. The following code is verbatim from the AI:
-// (2026 update: moved from Sector to UniverseType when the global Sectors
-// slice was eliminated; the algorithm is unchanged.)
+// shortest paths, and shipped its answer verbatim. In 2026 that O(n^2) search
+// (18ms a query, on the one goroutine every player shares) was replaced by
+// the breadth-first search below, which returns exactly the same paths.
 
+// ShortestPathTo returns the fewest-warps route from one sector to another,
+// both endpoints included, or nil if there is none. Among equally short
+// routes it prefers lower-numbered sectors, so the result is deterministic.
 func (u *UniverseType) ShortestPathTo(from int, target int) []int {
 	if from < 1 || from >= len(u.Sectors) || target < 1 || target >= len(u.Sectors) {
 		return nil
 	}
 
-	visited := make(map[int]bool)
-	distances := make(map[int]int)
-	previous := make(map[int]int)
-
-	for _, sector := range u.Sectors {
-		distances[sector.Number] = int(^uint(0) >> 1) // Set to max int
+	// previous[s] is the sector s was first reached from; 0 = not reached
+	// (sector 0 is off-map, so it can't be a real predecessor)
+	previous := make([]int, len(u.Sectors))
+	previous[from] = from
+	for level := []int{from}; len(level) > 0 && previous[target] == 0; {
+		var next []int
+		for _, cur := range level {
+			for _, n := range u.Sectors[cur].Warps {
+				if previous[n] == 0 {
+					previous[n] = cur
+					next = append(next, n)
+				}
+			}
+		}
+		sort.Ints(next) // lower-numbered sectors claim their neighbors first
+		level = next
 	}
-	distances[from] = 0
-
-	current := from
-	for current != target {
-		visited[current] = true
-
-		// Update distances for neighbors
-		for _, neighbor := range u.Sectors[current].Warps {
-			if visited[neighbor] {
-				continue
-			}
-			newDist := distances[current] + 1
-			if newDist < distances[neighbor] {
-				distances[neighbor] = newDist
-				previous[neighbor] = current
-			}
-		}
-
-		// Find the next unvisited sector with the smallest distance
-		minDist := int(^uint(0) >> 1)
-		next := -1
-		for _, sector := range u.Sectors {
-			if !visited[sector.Number] && distances[sector.Number] < minDist {
-				minDist = distances[sector.Number]
-				next = sector.Number
-			}
-		}
-
-		if next == -1 {
-			return nil // No path exists
-		}
-		current = next
+	if previous[target] == 0 {
+		return nil
 	}
 
-	// Reconstruct the path
-	path := []int{}
+	var path []int
 	for at := target; at != from; at = previous[at] {
-		path = append([]int{at}, path...)
+		path = append(path, at)
 	}
-	path = append([]int{from}, path...)
+	path = append(path, from)
+	slices.Reverse(path)
 	return path
 }

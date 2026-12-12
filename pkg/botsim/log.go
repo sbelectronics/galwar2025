@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// findingKinds are the event kinds that count as bugs (PLAN-BOTS.md section 5):
+// findingKinds are the event kinds that count as bugs:
 // they fail the run under -strict and are surfaced verbatim in the digest.
 var findingKinds = map[string]bool{
 	"error_unexpected": true,

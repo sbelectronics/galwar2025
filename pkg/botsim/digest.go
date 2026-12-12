@@ -11,7 +11,7 @@ import (
 // writeDigest renders the condensed, human/AI-readable narrative (digest.txt)
 // from the event log. It is derived entirely from events.jsonl, so it can be
 // re-condensed differently later, and is sized to paste into one analysis
-// session (PLAN-BOTS.md 4.2).
+// session.
 func (s *sim) writeDigest() error {
 	events := s.log.Events()
 	var b strings.Builder

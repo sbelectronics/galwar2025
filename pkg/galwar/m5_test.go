@@ -355,8 +355,7 @@ func TestShipDamageAndRepair(t *testing.T) {
 	}
 
 	// Sol repair: exact cost, everything cleared
-	total := p.TotalSystemDamage()
-	cost := total * 250
+	cost := p.WorstSystemDamage() * 250 // one repair turn heals every system a point
 	p.Money = cost - 1
 	if err := u.SolRepair(p); err == nil {
 		t.Errorf("repair allowed without enough credits")

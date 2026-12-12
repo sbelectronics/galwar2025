@@ -1,4 +1,4 @@
-// Package botsim is the scripted-bot simulation harness (PLAN-BOTS.md). It
+// Package botsim is the scripted-bot simulation harness. It
 // drives computer-controlled players through the real consoleui.ConsoleUI so a
 // run exercises the whole UI stack, records a structured log of everything that
 // happens, and can be replayed deterministically from a seed. Bots decide by
@@ -16,7 +16,7 @@ import (
 
 // The three trade goods, in the engine's canonical inventory order. Bots reason
 // about ports in terms of which of these a port sells (exactly one) versus buys
-// (the other two) - see PLAN-BOTS.md section on the economy.
+// (the other two).
 var tradeGoods = []string{galwar.ORE, galwar.ORGANICS, galwar.EQUIPMENT}
 
 // PortView is what a bot knows about a port right now. From a mere sighting

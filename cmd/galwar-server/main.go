@@ -95,7 +95,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("initializing web server: %v", err)
 	}
-	if web != nil && os.Getenv("GALWAR_GOOGLE_CLIENT_ID") == "" && !*devAuth {
+	if os.Getenv("GALWAR_GOOGLE_CLIENT_ID") == "" && !*devAuth {
 		log.Printf("WARNING: no GALWAR_GOOGLE_CLIENT_ID and -devauth off: nobody can log in on the web")
 	}
 	if *devAuth {

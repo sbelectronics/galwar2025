@@ -9,7 +9,7 @@ import (
 // mainPromptMarker is the tail the ConsoleUI prints at a fresh main-command
 // boundary. Seeing it (and only it) tells botTerm the previous action finished
 // and the Brain should plan the next one; seeing any other prompt with an empty
-// token queue is a desync (PLAN-BOTS.md 2.2).
+// token queue is a desync.
 const mainPromptMarker = "Main Command (?=Help) ?"
 
 // desyncAbortLimit bounds how many safe-abort tokens botTerm will feed trying to
@@ -191,7 +191,7 @@ func (t *botTerm) logAction(a Action, v *View) {
 }
 
 // quietAction lists high-frequency, low-signal actions kept out of the event
-// stream so a Trader's day is tens of events, not thousands (PLAN-BOTS.md 4.1).
+// stream so a Trader's day is tens of events, not thousands.
 var quietAction = map[string]bool{
 	"scan": true,
 	"info": true,

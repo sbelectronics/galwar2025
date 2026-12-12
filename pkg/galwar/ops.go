@@ -2,6 +2,7 @@ package galwar
 
 import (
 	"fmt"
+	"math"
 )
 
 // Trade operations follow a strict validate-then-mutate discipline: every
@@ -103,15 +104,53 @@ func (u *UniverseType) TradeBuyNoLimit(commodity *Commodity, player InventoryInt
 		return NewGameError(ErrNotEnoughHolds, fmt.Sprintf("You can only have a maximum of %d holds.", u.MaxHolds()))
 	}
 	// players pay the Federation-taxed, Genesis-escalated price (fedtax.go)
+	// and buy turns against a daily ration
 	totalPrice := commodity.GetSellPrice(quantity)
-	if p, ok := player.(*Player); ok {
+	p, isPlayer := player.(*Player)
+	if isPlayer {
+		if commodity.Name == TURNS && quantity > u.TurnBuyRoom(p) {
+			return NewGameError(ErrNotEnoughQuantity, u.TurnRationMessage(p))
+		}
 		totalPrice = u.SolPrice(p, commodity, quantity)
 	}
 	if err := tradeBuyAtPrice(commodity, player, quantity, totalPrice); err != nil {
 		return err
 	}
+	if isPlayer && commodity.Name == TURNS {
+		p.TurnsBought += quantity
+	}
 	u.MarkDirty()
 	return nil
+}
+
+// unlimitedTurns is TurnBuyRoom's answer when there is no ration.
+const unlimitedTurns = math.MaxInt32
+
+// TurnBuyRoom is how many more turns the player may buy at Sol before the
+// next nightly maintenance. Deviation from the original, which sold turns
+// without limit (SOLPORT.PAS:278): a big freighter earns far more per turn
+// than a turn costs, so unlimited turns were unlimited income in a single
+// sitting. turn_buy_limit (default 100) rations them per day; 0 or less means
+// no ration.
+func (u *UniverseType) TurnBuyRoom(p *Player) int {
+	limit := u.ConfigInt("turn_buy_limit", 100)
+	if limit <= 0 {
+		return unlimitedTurns
+	}
+	return max(limit-p.TurnsBought, 0)
+}
+
+// TurnRationMessage tells the player where they stand against the day's turn
+// ration, or "" when turns aren't rationed.
+func (u *UniverseType) TurnRationMessage(p *Player) string {
+	limit := u.ConfigInt("turn_buy_limit", 100)
+	if limit <= 0 {
+		return ""
+	}
+	if room := u.TurnBuyRoom(p); room > 0 {
+		return fmt.Sprintf("The Federation rations turns to %d a day; you can buy %d more today.", limit, room)
+	}
+	return fmt.Sprintf("The Federation rations turns to %d a day, and you've had yours. Come back tomorrow.", limit)
 }
 
 // MaxHolds is the most cargo holds a ship may carry (config max_holds;

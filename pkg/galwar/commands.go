@@ -162,20 +162,18 @@ func (u *UniverseType) hostileBattlegroup(p *Player, sector int) *Battlegroup {
 }
 
 // Dock charges the docking turn and brings the port's stock up to date.
-// Docking at Sol is free, as in the original (TWARS.PAS:484). A damaged
-// cargo bay makes trading impossible.
-
+// Service ports are free. A damaged cargo bay blocks trading ports only, as in
+// the original (TWARS.PAS:468) - Sol must stay reachable, since it sells the
+// repair.
 func (u *UniverseType) Dock(player *Player, port *Port) error {
 	if player.IsDead() {
 		return NewGameError(ErrDead, "Your ship has been destroyed.")
 	}
-	if err := u.CheckSystem(player, SysCargoBay); err != nil {
-		return err
-	}
-	// special service ports (Sol, Amazing Devices) are free and turn-less;
-	// only regular trading ports charge a turn and restock
 	if port.IsService() {
 		return nil
+	}
+	if err := u.CheckSystem(player, SysCargoBay); err != nil {
+		return err
 	}
 	if err := u.spendTurn(player); err != nil {
 		return err
@@ -185,10 +183,12 @@ func (u *UniverseType) Dock(player *Player, port *Port) error {
 	return nil
 }
 
-// SolRepair fixes all ship-system damage for cost_of_repair credits per
-// point (the original's Sol menu item 4; RepairShip, SOLPORT.PAS:23).
+// SolRepair fixes all ship-system damage. As in the original (RepairShip,
+// SOLPORT.PAS:23) the price is per repair turn, and one turn heals a point on
+// every damaged system at once - so a full repair costs cost_of_repair times
+// the worst system's damage, not the sum.
 func (u *UniverseType) SolRepair(p *Player) error {
-	total := p.TotalSystemDamage()
+	total := p.WorstSystemDamage()
 	if total == 0 {
 		return NewGameError(ErrNotFound, "All ship systems are operational.")
 	}

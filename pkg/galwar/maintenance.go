@@ -67,9 +67,24 @@ func (m *MaintenanceDaemon) run() {
 	}
 }
 
+// check runs the maintenance pass if one is due. A panic inside the pass must
+// not take the server down (Do re-raises it here, on this goroutine, where
+// nothing else would catch it) - and must not be retried either: the pass is
+// not idempotent, so re-running a half-finished one every minute would hand
+// out turns and grow planets all day. Instead the day is marked done and the
+// failure logged; the next pass is tomorrow's.
 func (m *MaintenanceDaemon) check() {
+	now := Now()
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("BUG: daily maintenance panicked and was abandoned for today: %v", r)
+			m.u.Do(func() {
+				m.u.SetConfig("last_maint", now.UTC().Format("2006-01-02"))
+			})
+		}
+	}()
 	m.u.Do(func() {
-		m.u.RunDailyMaintenance(Now())
+		m.u.RunDailyMaintenance(now)
 	})
 }
 
@@ -96,6 +111,7 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 			p.BankedTurns = 0 // the cell is the reserve; without it there is none
 		}
 		p.SetQuantity(TURNS, turnsPerDay)
+		p.TurnsBought = 0 // a new day's ration at Sol (turn_buy_limit)
 	}
 
 	// update_ports: the real-time restock (commodity.Restock) subsumes the
@@ -141,7 +157,6 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 	// drop delivered news older than a week (the original's trim_message
 	// used 3 days; we're a little more generous)
 	u.trimNews(now.Add(-7 * 24 * time.Hour).Unix())
-	u.trimAudit()
 
 	u.SetConfig("last_maint", today) // also marks dirty
 	log.Printf("daily maintenance for %s: %d players reset to %d turns, %d ports restocked, %d planets grown, %d expired",

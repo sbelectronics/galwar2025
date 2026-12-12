@@ -121,3 +121,39 @@ func TestPlanetProductionCapConfig(t *testing.T) {
 		t.Errorf("ore prod after maintenance = %d; want config cap 50", got)
 	}
 }
+
+// A panic inside the nightly pass is contained: the server survives, and the
+// half-finished pass is not retried (it isn't idempotent).
+func TestMaintenancePanicIsContained(t *testing.T) {
+	u := NewUniverse()
+	u.Generate(100)
+	u.SeedDefaultConfig()
+	u.Start()
+	p := u.NewPlayer("Victim", "v@example.com")
+	// a nil planet entry makes the planet-growth step panic, after turns reset
+	u.Do(func() {
+		p.SetQuantity(TURNS, 7)
+		u.Planets.Planets = append(u.Planets.Planets, nil)
+	})
+
+	m := NewMaintenanceDaemon(u)
+	m.check() // must not panic out
+	var turns int
+	var marked string
+	u.Do(func() {
+		turns = p.GetQuantity(TURNS)
+		marked = u.ConfigString("last_maint", "")
+		p.SetQuantity(TURNS, 7)
+	})
+	if turns != 250 {
+		t.Fatalf("test setup: pass did not get as far as the turn reset (turns %d)", turns)
+	}
+	if marked == "" {
+		t.Fatalf("panicked pass was not marked done; it would be retried every minute")
+	}
+	m.check() // second check the same day: nothing runs again
+	u.Do(func() { turns = p.GetQuantity(TURNS) })
+	if turns != 7 {
+		t.Errorf("maintenance re-ran after a panic: turns %d; want 7", turns)
+	}
+}

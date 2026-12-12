@@ -86,8 +86,8 @@ func (u *UniverseType) UsePlasma(p *Player, action PlasmaAction, target int) ([]
 // sector, faithful to PulsarBomb (PLANET.PAS:243-325): each bomb destroys up
 // to 1000 of each commodity's production, capping the stockpile at 10x the
 // new rate. If all three production rates reach zero the planet is destroyed.
-// Costs the bombs and 1 turn. (You must own the planet - invasion arrives in
-// a later milestone.)
+// Costs the bombs and 1 turn. You must own the planet; bombing someone
+// else's takes a Pulsar Tube (UsePulsarTube).
 func (u *UniverseType) UsePulsar(p *Player, bombs int) ([]string, error) {
 	if p.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
@@ -158,32 +158,39 @@ func (u *UniverseType) UsePulsarTube(p *Player, bombs int) ([]string, error) {
 // bomb and the orbital Pulsar Tube.
 func (u *UniverseType) bombPlanet(planet *Planet, perBomb int) []string {
 	report := []string{fmt.Sprintf("Pulsar bombardment of %s:", planet.Name)}
-	for _, name := range []string{ORE, ORGANICS, EQUIPMENT} {
-		c := planet.GetCommodity(name)
-		if c == nil {
-			continue
-		}
-		d := c.Prod
-		if d > perBomb {
-			d = perBomb
-		}
-		c.Prod -= d
-		if c.Quantity > c.Prod*10 {
-			c.Quantity = c.Prod * 10
-		}
-		report = append(report, fmt.Sprintf("  %s production destroyed: %d", name, d))
-	}
-	dead := true
-	for _, name := range []string{ORE, ORGANICS, EQUIPMENT} {
-		if c := planet.GetCommodity(name); c != nil && c.Prod > 0 {
-			dead = false
-		}
+	lost, dead := wreckProduction(planet, perBomb)
+	for i, name := range planetGoods {
+		report = append(report, fmt.Sprintf("  %s production destroyed: %d", name, lost[i]))
 	}
 	if dead {
 		report = append(report, fmt.Sprintf("%s's structure collapses - the planet is destroyed!", planet.Name))
 		u.Planets.RemovePlanet(planet)
 	}
 	return report
+}
+
+// planetGoods are the commodities a planet produces.
+var planetGoods = [3]string{ORE, ORGANICS, EQUIPMENT}
+
+// wreckProduction destroys up to dam of each commodity's production rate and
+// trims the stockpile to 10x the new rate (damageplanet, PLANET.PAS:327-363).
+// Returns the production lost per planetGoods entry and whether all three
+// rates are now zero - a dead planet, which the caller removes.
+func wreckProduction(planet *Planet, dam int) (lost [3]int, dead bool) {
+	dead = true
+	for i, name := range planetGoods {
+		c := planet.GetCommodity(name)
+		if c == nil {
+			continue
+		}
+		lost[i] = min(c.Prod, dam)
+		c.Prod -= lost[i]
+		c.Quantity = min(c.Quantity, c.Prod*10)
+		if c.Prod > 0 {
+			dead = false
+		}
+	}
+	return lost, dead
 }
 
 // IsCloaked reports whether a player is hidden by a cloaking device. Binary:

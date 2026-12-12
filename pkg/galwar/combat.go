@@ -57,8 +57,8 @@ func attrition(attackers int, defenders int) (attackerLoss int, defenderLoss int
 
 // mineBlast applies one sector-mine detonation to a player (mine_hit,
 // TWLIB1.PAS:619): random(200)+300 fighters and random(6)+7 holds destroyed.
-// The random-system damage is a stand-in for the original's stun/krypton
-// system damage until devices arrive in Phase C.
+// The random-system damage stands in for the original's stun/krypton device
+// damage, which isn't implemented.
 func mineBlast(p *Player) (fighters int, holds int) {
 	fighters = rand.Intn(200) + 300
 	holds = rand.Intn(6) + 7
@@ -76,10 +76,10 @@ func mineBlast(p *Player) (fighters int, holds int) {
 }
 
 // AttackPlayer resolves a full player-vs-player attack in one command.
-// Returns the attacker's battle report. Deviation from the original, per
-// PLAN.md 5.3: an attack costs 1 turn (the original charged none, which is
-// safe when defenders are only exposed during their own calls but invites
-// grinding in an always-on world).
+// Returns the attacker's battle report. Deviation from the original: an
+// attack costs 1 turn (the original charged none, which is safe when
+// defenders are only exposed during their own calls but invites grinding in
+// an always-on world).
 func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit int) ([]string, error) {
 	if attacker.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
@@ -172,14 +172,7 @@ func (u *UniverseType) resolveKill(killer *Player, victim *Player, now int64, re
 	}
 	report = append(report, fmt.Sprintf("%s's ship is destroyed!", victim.GetName()))
 
-	// salvage 30-99% of the victim's holds
-	pct := rand.Intn(70) + 30
-	salvage := victim.GetQuantity(HOLDS) * pct / 100
-	if room := u.HoldsRoom(killer); salvage > room {
-		salvage = room
-	}
-	if salvage > 0 {
-		killer.AdjustQuantity(HOLDS, salvage)
+	if salvage := u.salvageHolds(killer, victim); salvage > 0 {
 		report = append(report, fmt.Sprintf("You salvage %d cargo holds from the wreckage.", salvage))
 	}
 
@@ -199,18 +192,23 @@ func (u *UniverseType) resolveKillReversed(killer *Player, victim *Player, now i
 	}
 	report = append(report, "Your ship is destroyed! The Traders Guild will reconstruct you tomorrow.")
 
-	pct := rand.Intn(70) + 30
-	salvage := victim.GetQuantity(HOLDS) * pct / 100
-	if room := u.HoldsRoom(killer); salvage > room {
-		salvage = room
-	}
-	if salvage > 0 {
-		killer.AdjustQuantity(HOLDS, salvage)
+	if salvage := u.salvageHolds(killer, victim); salvage > 0 {
 		u.AddNews(killer.Id, now, fmt.Sprintf("You salvaged %d cargo holds from %s's wreckage.", salvage, victim.GetName()))
 	}
 
 	u.KillPlayer(victim, now)
 	return report
+}
+
+// salvageHolds gives the killer 30-99% of the victim's cargo holds (KillHim,
+// GWMISC.PAS:244-267), as far as max_holds allows. Returns the holds gained.
+func (u *UniverseType) salvageHolds(killer *Player, victim *Player) int {
+	salvage := victim.GetQuantity(HOLDS) * (rand.Intn(70) + 30) / 100
+	salvage = min(salvage, u.HoldsRoom(killer))
+	if salvage > 0 {
+		killer.AdjustQuantity(HOLDS, salvage)
+	}
+	return salvage
 }
 
 // InvadePlanet attacks a hostile planet in the attacker's sector, faithful to
@@ -220,8 +218,7 @@ func (u *UniverseType) resolveKillReversed(killer *Player, victim *Player, now i
 // planet - and a bloody assault damages its economy (damageplanet). The owner
 // need not be online; they learn of it from their news. Costs 1 turn.
 //
-// Phaser and stun-mine phases from the original are placeholders until devices
-// land (Phase C), matching the mine-blast system-damage stand-in.
+// The original's phaser and stun-mine phases aren't implemented.
 func (u *UniverseType) InvadePlanet(attacker *Player, commit int) ([]string, error) {
 	if attacker.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
@@ -318,27 +315,7 @@ func (u *UniverseType) InvadePlanet(attacker *Player, commit int) ([]string, err
 	// damageplanet: a hard-fought assault (fighters spent / 20 >= 100) wrecks
 	// the planet's economy, and can destroy it outright (PLANET.PAS:327-363)
 	if dam := (startFighters - attacker.GetQuantity(FIGHTERS)) / 20; dam >= 100 {
-		for _, name := range []string{ORE, ORGANICS, EQUIPMENT} {
-			c := planet.GetCommodity(name)
-			if c == nil {
-				continue
-			}
-			d := c.Prod
-			if d > dam {
-				d = dam
-			}
-			c.Prod -= d
-			if c.Quantity > c.Prod*10 {
-				c.Quantity = c.Prod * 10
-			}
-		}
-		dead := true
-		for _, name := range []string{ORE, ORGANICS, EQUIPMENT} {
-			if c := planet.GetCommodity(name); c != nil && c.Prod > 0 {
-				dead = false
-			}
-		}
-		if dead {
+		if _, dead := wreckProduction(planet, dam); dead {
 			report = append(report, fmt.Sprintf("The assault was so fierce that %s's structure collapses - the planet is destroyed!", planet.Name))
 			u.Planets.RemovePlanet(planet)
 		} else {

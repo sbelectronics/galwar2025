@@ -125,10 +125,9 @@ func (u *UniverseType) UseGenesisDevice(player *Player, sector int, name string)
 	if err != nil {
 		return err
 	}
-	name = strings.TrimSpace(name)
-	if err := moderation.CheckPlanetName(name); err != nil {
-		u.auditRejection(player.GetName(), "planet-name", name, err)
-		return NewGameError(ErrInvalidName, err.Error())
+	name, err = u.checkPlanetName(player, name)
+	if err != nil {
+		return err
 	}
 	if player.GetQuantity(GENESIS) < 1 {
 		return NewGameError(ErrNotEnoughQuantity, "You don't have a Genesis Device.")
@@ -139,8 +138,41 @@ func (u *UniverseType) UseGenesisDevice(player *Player, sector int, name string)
 	return nil
 }
 
+// checkPlanetName trims and vets a name for a player's planet: the
+// moderation filter, plus the faction strongholds' names, which the nightly
+// faction pass uses to find its fortresses.
+func (u *UniverseType) checkPlanetName(player *Player, name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if err := moderation.CheckPlanetName(name); err != nil {
+		u.auditRejection(player.GetName(), "planet-name", name, err)
+		return "", NewGameError(ErrInvalidName, err.Error())
+	}
+	if strings.EqualFold(name, cabalStrongholdName) || strings.EqualFold(name, renegadeNestName) {
+		return "", NewGameError(ErrInvalidName, "That name is reserved.")
+	}
+	return name, nil
+}
+
+// RenamePlanet renames the player's planet in a sector (the original's
+// planet-menu [N], PLANET.PAS:1011-1020).
+func (u *UniverseType) RenamePlanet(player *Player, sector int, name string) error {
+	planet, err := u.Planets.GetPlanet(player, sector, MUST_EXIST)
+	if err != nil {
+		return err
+	}
+	name, err = u.checkPlanetName(player, name)
+	if err != nil {
+		return err
+	}
+	planet.Name = name
+	u.MarkDirty()
+	return nil
+}
+
 // TransferSet sets the planet-side quantity of a commodity, moving the
-// difference to or from the player.
+// difference to or from the player. Mines are limited to planet_max_mines
+// on the planet (the original's ginfo.maxmines, PLANET.PAS:893); a planet
+// already over the limit may keep what it has but not gain more.
 
 func (u *UniverseType) TransferSet(player *Player, sector int, commodityName string, amount int) error {
 	if amount < 0 {
@@ -153,6 +185,12 @@ func (u *UniverseType) TransferSet(player *Player, sector int, commodityName str
 	total := planet.GetQuantity(commodityName) + player.GetQuantity(commodityName)
 	if amount > total {
 		return NewGameError(ErrNotEnoughQuantity, fmt.Sprintf("Sorry, but you don't have that many %s!", commodityName))
+	}
+	if commodityName == MINES {
+		limit := u.ConfigInt("planet_max_mines", 1000)
+		if amount > limit && amount > planet.GetQuantity(MINES) {
+			return NewGameError(ErrNotEnoughQuantity,fmt.Sprintf("Planets may only hold a maximum of %d mines.", limit))
+		}
 	}
 	planet.SetQuantity(commodityName, amount)
 	player.SetQuantity(commodityName, total-amount)

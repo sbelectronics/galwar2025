@@ -10,7 +10,7 @@ import (
 // Trader is the base bot: it finds a pair of complementary ports and shuttles
 // goods between them, reinvesting profits into holds and fighters, exploring
 // when it has no route yet, and dodging obvious threats. Every other class
-// embeds it and layers extra behavior on top (PLAN-BOTS.md 3.1).
+// embeds it and layers extra behavior on top.
 type Trader struct {
 	name  string
 	class string
@@ -354,7 +354,7 @@ func (t *Trader) dockTrade(v *View, port PortView) Action {
 		// hold; a picked-over port pays pennies. Ports restock far slower than
 		// a growing ship drains them, so milking a drained pair wastes the
 		// day - after a few consecutive poor legs, rest these ports and find a
-		// fresh pair (the re-pair rule, PLAN-BOTS 3.1).
+		// fresh pair (the re-pair rule).
 		if net < max1(2*v.Self.Holds) {
 			t.poorTrips++
 			if t.poorTrips >= poorTripsBeforeRepair && t.pairA != 0 {

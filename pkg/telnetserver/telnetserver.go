@@ -124,7 +124,7 @@ func (s *Server) serve(conn net.Conn) {
 	}
 
 	s.Universe.Do(func() {
-		s.Universe.TouchLastSeen(player, time.Now().Unix())
+		s.Universe.TouchLastSeen(player, galwar.Now().Unix())
 	})
 
 	// reconstruction-after-death and news delivery; a player who died today
@@ -349,6 +349,9 @@ func (t *telnetTerminal) rawByte() (byte, error) {
 	return b, nil
 }
 
+// maxLineLen bounds one input line, so a client can't grow it without limit.
+const maxLineLen = 512
+
 // readLineEcho assembles a line with server-side editing. echoChar is what
 // to show per keystroke: 0 = the character itself, '*' = masked, -1 = nothing.
 func (t *telnetTerminal) readLineEcho(echoChar rune) (string, error) {
@@ -381,6 +384,9 @@ func (t *telnetTerminal) readLineEcho(echoChar rune) (string, error) {
 				}
 			}
 		case b >= 32 && b < 127:
+			if len(line) >= maxLineLen {
+				continue // drop the overflow; the rate limiter throttles lines, not bytes
+			}
 			line = append(line, b)
 			switch {
 			case echoChar == 0:

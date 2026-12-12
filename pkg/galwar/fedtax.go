@@ -117,8 +117,8 @@ func (u *UniverseType) genesisUnits(held, qty int) float64 {
 }
 
 // SolAffordableAt is how many units the player could buy now: limited by
-// credits at the taxed (and, for Genesis, escalating) price, and for cargo
-// holds by the room left under max_holds.
+// credits at the taxed (and, for Genesis, escalating) price, for cargo holds
+// by the room left under max_holds, and for turns by the day's ration.
 func (u *UniverseType) SolAffordableAt(p *Player, c *Commodity, tax float64) int {
 	unit := c.EffectiveSellPrice() * tax
 	if unit <= 0 {
@@ -138,8 +138,11 @@ func (u *UniverseType) SolAffordableAt(p *Player, c *Commodity, tax float64) int
 		}
 		n = lo
 	}
-	if c.Name == HOLDS {
+	switch c.Name {
+	case HOLDS:
 		n = min(n, u.HoldsRoom(p))
+	case TURNS:
+		n = min(n, u.TurnBuyRoom(p))
 	}
 	return n
 }

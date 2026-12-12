@@ -2,7 +2,7 @@ package galwar
 
 import "time"
 
-// Dormancy and expiry (PLAN.md section 6): players who stop logging in fade
+// Dormancy and expiry: players who stop logging in fade
 // out in two tiers, so the universe isn't cluttered with abandoned ships and
 // so active players can't farm the long-absent as loot pinatas.
 //

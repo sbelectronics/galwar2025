@@ -30,6 +30,10 @@ type Player struct {
 	// (up to turns_per_day) and drawn once the daily allowance is spent. Zero
 	// without a Fusion Cell. Reset to a starter with the ship.
 	BankedTurns int
+	// TurnsBought counts the turns bought at Sol since the last nightly
+	// maintenance, against the turn_buy_limit ration. It belongs to the
+	// trader, not the ship: dying doesn't refill the day's ration.
+	TurnsBought int
 	ObjectBase
 	InventoryBase
 }
@@ -99,6 +103,16 @@ func (p *Player) TotalSystemDamage() int {
 	return total
 }
 
+// WorstSystemDamage is the most-damaged system's damage: the number of turns
+// (or Sol repair turns) until the whole ship is sound.
+func (p *Player) WorstSystemDamage() int {
+	worst := 0
+	for _, d := range p.Systems {
+		worst = max(worst, d)
+	}
+	return worst
+}
+
 type PlayerList struct {
 	Players []*Player
 }
@@ -155,6 +169,11 @@ func (u *UniverseType) RegisterPlayer(name string, email string, googleSub strin
 		u.auditRejection(actor, "handle", name, err)
 		return nil, NewGameError(ErrInvalidName, err.Error())
 	}
+	// one trader per identity: two sign-up tabs racing each other must not
+	// leave an orphaned second record
+	if googleSub != "" && u.Players.GetBySub(googleSub) != nil {
+		return nil, NewGameError(ErrAlreadyExists, "You already have a trader in this universe.")
+	}
 	norm := moderation.Normalize(name)
 	for _, p := range u.Players.Players {
 		if moderation.Normalize(p.Name) == norm {
@@ -163,6 +182,9 @@ func (u *UniverseType) RegisterPlayer(name string, email string, googleSub strin
 	}
 	p := u.NewPlayer(name, email)
 	p.GoogleSub = googleSub
+	// seen as of sign-up, so an account that never comes back still goes
+	// dormant and expires (a zero LastSeen reads as "never absent")
+	p.LastSeen = Now().Unix()
 	u.MarkDirty()
 	return p, nil
 }

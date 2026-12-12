@@ -49,7 +49,7 @@ func (u *UniverseType) EnsureNPC(kind string) *Player {
 
 // forfeitAssets hands a player's standing assets to the NPC factions: sector
 // defense forces to the Renegades, planets "revolt" to the Cabal or the
-// Federation (kill_player gave them to a teammate first; teams are Phase C).
+// Federation (kill_player gave them to a teammate first; there are no teams).
 // Shared by combat death and dormancy expiry.
 func (u *UniverseType) forfeitAssets(p *Player, now int64) {
 	renegades := u.EnsureNPC("renegades")

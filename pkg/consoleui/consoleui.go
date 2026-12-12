@@ -451,7 +451,7 @@ func (c *ConsoleUI) ExecuteDamageControl() {
 				c.printf(" %-22s  %d\n", name, c.Player.Systems[i])
 			}
 		}
-		c.printf("%s\n%sDamage heals 1 point per turn spent; Sol repairs everything for %d credits per point.%s\n",
+		c.printf("%s\n%sEvery system heals 1 point per turn spent; Sol does the same for %d credits a turn.%s\n",
 			Reset, LightCyan, c.Universe.ConfigInt("cost_of_repair", 250), Reset)
 	})
 }
@@ -577,11 +577,16 @@ func (c *ConsoleUI) ExecuteAutopilot() {
 
 	c.printf("The shortest path from sector %d to sector %d is: %s\n", c.Player.Sector, sec, strings.Join(pathStrings, ","))
 
-	commit := c.PromptBool("\nEnter course into autopilot(Y/N) ?")
+	commit := c.PromptBool("\nEnter course into autopilot (Y/N) ? ")
 	if commit {
 		pathStrings = []string{}
 		for _, pathSec := range path[1:] {
 			pathStrings = append(pathStrings, fmt.Sprintf("m;%d", pathSec))
+		}
+		// the course goes ahead of anything already queued behind this
+		// command on a ';' chain, rather than replacing it
+		if c.input != "" {
+			pathStrings = append(pathStrings, c.input)
 		}
 		c.input = strings.Join(pathStrings, ";")
 	}
@@ -615,7 +620,7 @@ func (c *ConsoleUI) DockServicePort(port *galwar.Port) {
 			choices[fmt.Sprintf("%d", i+1)] = cm
 		}
 		repairCost := c.Universe.ConfigInt("cost_of_repair", 250)
-		c.printf(" R  %-22s %9d %s(per point of damage; you have %d)%s\n", "Ship Repair", repairCost, Cyan, c.Player.TotalSystemDamage(), White)
+		c.printf(" R  %-22s %9d %s(per repair turn; your ship needs %d)%s\n", "Ship Repair", repairCost, Cyan, c.Player.WorstSystemDamage(), White)
 		c.printf("%s", Reset)
 	})
 
@@ -642,12 +647,17 @@ func (c *ConsoleUI) DockServicePort(port *galwar.Port) {
 		}
 
 		var canAfford, next int
+		var ration string
 		c.Universe.Do(func() {
 			tax := c.Universe.FedTaxFactor(c.Player, galwar.Now())
 			canAfford = c.Universe.SolAffordableAt(c.Player, commodity, tax)
 			next = c.Universe.SolPriceAt(c.Player, commodity, 1, tax)
+			ration = c.Universe.TurnRationMessage(c.Player)
 		})
 
+		if commodity.Name == galwar.TURNS && ration != "" {
+			c.printf("\n%s%s%s", Cyan, ration, Reset)
+		}
 		if commodity.Name == galwar.GENESIS {
 			c.printf("\n%sThe Federation charges more for each planet you hold; your next Genesis Device costs %d.%s", Cyan, next, Reset)
 		}
@@ -1043,6 +1053,21 @@ func (c *ConsoleUI) ExecutePlanetTransfer(commodityName string) {
 	}
 }
 
+func (c *ConsoleUI) ExecuteRenamePlanet() {
+	name := c.PromptString("Enter new name of planet: ")
+	if c.Terminated || strings.TrimSpace(name) == "" {
+		return
+	}
+	err := c.Universe.DoErr(func() error {
+		return c.Universe.RenamePlanet(c.Player, c.Player.Sector, name)
+	})
+	if err != nil {
+		c.PrintError(err)
+		return
+	}
+	c.printf("Planet renamed.\n")
+}
+
 // ExecuteInvade attacks a hostile planet in the current sector (the L command
 // when the planet isn't yours), faithful to the original's land assault.
 func (c *ConsoleUI) ExecuteInvade() {
@@ -1135,6 +1160,10 @@ func (c *ConsoleUI) ExecuteLand() {
 		switch command {
 		case "f":
 			c.ExecutePlanetTransfer(galwar.FIGHTERS)
+		case "m":
+			c.ExecutePlanetTransfer(galwar.MINES)
+		case "n":
+			c.ExecuteRenamePlanet()
 		case "1":
 			c.ExecutePlanetTakeCargo(galwar.ORE)
 		case "2":
@@ -1151,6 +1180,8 @@ func (c *ConsoleUI) ExecuteLand() {
 			first = true
 		case "?":
 			c.printf("[F] Fighter transfer\n")
+			c.printf("[M] Mine transfer\n")
+			c.printf("[N] Rename planet\n")
 			c.printf("[1] Take Ore\n")
 			c.printf("[2] Take Organics\n")
 			c.printf("[3] Take Equipment\n")
@@ -1283,7 +1314,7 @@ func (c *ConsoleUI) FindNearestPort() {
 
 // chooseCommodity prompts for one of the three trade goods.
 func (c *ConsoleUI) chooseCommodity() string {
-	switch strings.ToLower(c.PromptString("Which good - (O)re, or(G)anics, (E)quipment ? ")) {
+	switch strings.ToLower(c.PromptString("Which good - (O)re, Or(g)anics, (E)quipment ? ")) {
 	case "o":
 		return galwar.ORE
 	case "g":
@@ -1557,12 +1588,19 @@ func (c *ConsoleUI) Run() {
 		// player learns about attacks, kills, and revolts on their own
 		// rhythm rather than only at next login. This runs on the player's
 		// goroutine between commands, so it never garbles half-typed input.
-		var dead bool
+		var dead, banned bool
 		var news []string
 		c.Universe.Do(func() {
 			dead = c.Player.IsDead()
+			banned = c.Player.Banned
 			news = c.Universe.TakeNews(c.Player.Id)
 		})
+		if banned {
+			// a ban lands on a session already in progress, not just at login
+			c.printf("\n%sThis account has been suspended.%s\n", LightRed, Reset)
+			c.Terminated = true
+			break
+		}
 		PrintNews(c.Term, "Incoming transmission:", news)
 		if dead {
 			c.printf("\n%sYour ship has been destroyed. The Traders Guild will reconstruct you tomorrow.%s\n", LightRed, Reset)

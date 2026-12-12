@@ -16,7 +16,7 @@ var planetNames = []string{
 
 // PlanetBuilder trades like a Trader but earmarks profit toward founding and
 // developing a planet: it buys a Genesis Device, plants a colony on its trade
-// route, and feeds it cargo and fighters as it passes (PLAN-BOTS.md 3.2).
+// route, and feeds it cargo and fighters as it passes.
 type PlanetBuilder struct {
 	*Trader
 	minTradeReserve int // credits kept for trading before buying a Genesis Device

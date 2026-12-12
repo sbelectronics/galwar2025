@@ -10,7 +10,7 @@ import (
 // Explorer tours the whole map, never settling into a pair. It peddles at every
 // trading port it passes to stay solvent, and buys a Planetary Scanner when it
 // can. It stresses pathfinding, long autopilot chains, the device shop, and the
-// sector-visibility code from every angle (PLAN-BOTS.md 3.6).
+// sector-visibility code from every angle.
 type Explorer struct {
 	*Trader
 	lastStop int // last sector peddled at, so it trades once per stop

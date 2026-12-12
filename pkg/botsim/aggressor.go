@@ -16,7 +16,7 @@ const invasionCooldownDays = 4
 // foreign colony it can take in its current sector, garrisons what it captures
 // so it isn't immediately retaken, and remembers the fortresses that beat it so
 // it doesn't waste a week besieging them. It also snaps up weak ships and sector
-// forces it stumbles across (PLAN-BOTS.md 3.4).
+// forces it stumbles across.
 type Aggressor struct {
 	*Trader
 	shipMargin     float64     // required fighter advantage over a ship

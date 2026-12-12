@@ -7,7 +7,7 @@ import (
 // Casual plays only some days, and only a handful of turns when it does, then
 // goes quiet. It is the one bot that exercises the time-based paths - dormancy
 // hiding, expiry warnings, grandfathering, and reconstruction-after-absence -
-// that no always-on bot ever touches (PLAN-BOTS.md 3.7). It is expected to
+// that no always-on bot ever touches. It is expected to
 // finish last; that the engine handles its neglect correctly is the test.
 type Casual struct {
 	*Trader

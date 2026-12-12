@@ -8,7 +8,7 @@ import (
 // DefensiveTrader trades like a Trader but garrisons its two favorite port
 // sectors (its trade pair) with fighters, topping up sector battlegroups as its
 // net worth grows. It exercises battlegroup upkeep and the toll/hostile
-// interactions other bots have with parked forces (PLAN-BOTS.md 3.3).
+// interactions other bots have with parked forces.
 type DefensiveTrader struct {
 	*Trader
 	garrisonBase int // baseline garrison per sector, before the net-worth bonus

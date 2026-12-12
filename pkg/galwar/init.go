@@ -1,14 +1,20 @@
 package galwar
 
 import (
+	"fmt"
 	"math/rand"
 )
 
 func (u *UniverseType) AddPortToSector(sectorNum int) {
 	i := len(u.Ports.Ports)
+	// a universe past ~2,500 sectors has more ports than the name list
+	name := fmt.Sprintf("Port %d", i)
+	if i < len(PortNames) {
+		name = PortNames[i]
+	}
 	p := &Port{
 		ObjectBase: ObjectBase{
-			Name:   PortNames[i],
+			Name:   name,
 			Sector: sectorNum,
 		},
 	}

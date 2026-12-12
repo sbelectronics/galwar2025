@@ -34,7 +34,13 @@ type gameSession struct {
 	cmdRate   *ratelimit.Bucket // per-session command throttle
 }
 
+// maxInputFrame bounds one WebSocket message from the browser. A typed line
+// (even a long ';' chain) is far smaller; without a limit a client could make
+// the server buffer an arbitrarily large frame before the rate limiter runs.
+const maxInputFrame = 4096
+
 func newGameSession(s *Server, conn *websocket.Conn, sub, email string) *gameSession {
+	conn.SetReadLimit(maxInputFrame)
 	return &gameSession{
 		server:  s,
 		conn:    conn,
@@ -188,7 +194,7 @@ func (gs *gameSession) run() {
 	defer gs.server.detach(player.Id, gs)
 
 	u.Do(func() {
-		u.TouchLastSeen(player, time.Now().Unix())
+		u.TouchLastSeen(player, galwar.Now().Unix())
 	})
 
 	// reconstruction-after-death and news delivery; a player who died today

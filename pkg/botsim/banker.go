@@ -10,7 +10,7 @@ import (
 // Banker trades like a Trader but sweeps its profits into the Interstel bank,
 // keeping only working capital aboard. Over a long run it pushes its balance
 // through the 1M interest cap and exercises deposits/withdrawals at scale, plus
-// the death-with-a-full-bank case if an Aggressor catches it (PLAN-BOTS.md 3.5).
+// the death-with-a-full-bank case if an Aggressor catches it.
 type Banker struct {
 	*Trader
 	keepAboard int // working capital to keep on the ship; the rest is banked

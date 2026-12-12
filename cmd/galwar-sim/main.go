@@ -1,4 +1,4 @@
-// Command galwar-sim runs the scripted-bot simulation (PLAN-BOTS.md): it
+// Command galwar-sim runs the scripted-bot simulation: it
 // generates a fresh universe, sets a fleet of computer-controlled players loose
 // on it through the real ConsoleUI, compresses days, and writes a structured
 // event log plus a condensed digest for analysis.

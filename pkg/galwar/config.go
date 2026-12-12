@@ -52,6 +52,7 @@ func (u *UniverseType) SeedDefaultConfig() {
 		"starting_holds":        "25",
 		"starting_fighters":     "200",
 		"turns_per_day":         "250",
+		"turn_buy_limit":        "100", // turns one trader may buy at Sol per day; 0 = no limit
 		"planet_max_mines":      "1000",
 		"planet_max_prod":       "20000",
 		"cost_of_repair":        "250",

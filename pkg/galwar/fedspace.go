@@ -41,9 +41,8 @@ func (u *UniverseType) federationGarrison(sector int) *Battlegroup {
 // combat wore down. Sector 1 (Sol, the Federation HQ) holds the heaviest
 // garrison. Run each nightly maintenance pass so the core is always patrolled
 // (generation deliberately leaves the map pristine - see init.go). Only the
-// Federation may hold forces in 1-10 (players are
-// barred by AdjustBattlegroup), so there is never a rival battlegroup to clash
-// with here.
+// Federation may hold forces in 1-10 (players are barred by
+// AdjustBattlegroup), so there is never a rival battlegroup to clash with.
 func (u *UniverseType) deployFederationGarrisons() {
 	fed := u.EnsureNPC("federation")
 	hq := u.ConfigInt("fed_garrison_hq", 5000)
