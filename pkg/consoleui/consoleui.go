@@ -308,13 +308,25 @@ func (c *ConsoleUI) printReport(report []string) {
 // ExecutePlasma is the W command: use a plasma device to add or remove a
 // two-way warp link from the current sector.
 func (c *ConsoleUI) ExecutePlasma() {
-	var have int
-	c.Universe.Do(func() { have = c.Player.GetQuantity(galwar.PLASMA) })
+	var have, room, limit int
+	c.Universe.Do(func() {
+		have = c.Player.GetQuantity(galwar.PLASMA)
+		room = c.Universe.PlasmaRoom(c.Player)
+		limit = c.Universe.ConfigInt("plasma_per_day", 10)
+	})
 	if have < 1 {
 		c.printf("You have no plasma devices!\n")
 		return
 	}
-	c.printf("%sPlasma device (%d available)%s\n", LightCyan, have, Reset)
+	if limit > 0 {
+		c.printf("%sPlasma device (%d available; you may use %d more today)%s\n", LightCyan, have, room, Reset)
+	} else {
+		c.printf("%sPlasma device (%d available)%s\n", LightCyan, have, Reset)
+	}
+	if room < 1 {
+		c.printf("The plasma conduits need to recharge: a trader may use %d plasma devices a day. Try again tomorrow.\n", limit)
+		return
+	}
 	choice := strings.ToLower(c.PromptString("(A)dd a warp link, (R)emove one, or <Enter> to abort? "))
 	var action galwar.PlasmaAction
 	switch choice {
@@ -1284,13 +1296,15 @@ func (c *ConsoleUI) ExecuteComputer() {
 			c.ShowUniverseStats()
 		case "w":
 			c.ShowRecentNews()
+		case "n":
+			c.ShowNewspaper()
 		case "q", "":
 			return
 		case "?":
 			c.printf("%s[L]%s Rank the greatest warlords     %s[E]%s Find your forces\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[P]%s Your planetary status          %s[F]%s Find the nearest port\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[U]%s Universe specifics             %s[W]%s What happened while you were out\n", Cyan, Reset, Cyan, Reset)
-			c.printf("%s[Q]%s Quit the computer\n", Cyan, Reset)
+			c.printf("%s[N]%s Newspaper                      %s[Q]%s Quit the computer\n", Cyan, Reset, Cyan, Reset)
 		}
 	}
 }
@@ -1429,6 +1443,36 @@ func (c *ConsoleUI) ShowRecentNews() {
 		return
 	}
 	PrintNews(c.Term, "Recent transmissions:", news)
+}
+
+// newspaperPage is how many lines the paper shows between [C]ontinue
+// prompts, as in the original's displayLog.
+const newspaperPage = 23
+
+// ShowNewspaper is the [N] report, the original's displayLog
+// (COMPUTER.PAS:300-338): the whole paper oldest first, section headings in
+// green and events in white, 23 lines to a page.
+func (c *ConsoleUI) ShowNewspaper() {
+	var paper []galwar.PaperLine
+	c.Universe.Do(func() { paper = c.Universe.Newspaper() })
+	c.printf("%s<Display Newspaper>%s\n\n", LightCyan, Reset)
+	if len(paper) == 0 {
+		c.printf("%sNo news is good news: the paper is empty.%s\n", White, Reset)
+		return
+	}
+	for i := range paper {
+		color := White
+		if paper[i].IsHeading() {
+			color = Green
+		}
+		c.printf("%s%s%s\n", color, paper[i].Text, Reset)
+		if (i+1)%newspaperPage == 0 && i+1 < len(paper) {
+			ch := strings.ToLower(c.PromptString(LightCyan + "[C]ontinue,[S]top ? " + Reset))
+			if ch == "s" || c.Terminated {
+				return
+			}
+		}
+	}
 }
 
 // rankingsCap bounds the leaderboard display; the rest of the field is

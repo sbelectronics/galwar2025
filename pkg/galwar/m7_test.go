@@ -88,6 +88,20 @@ func TestPlasmaAddRemove(t *testing.T) {
 		t.Errorf("duplicate plasma link allowed")
 	}
 
+	// 50 and 60 now hang off each other alone, so cutting the link would
+	// strand them both: refused, at no cost
+	if _, err := u.UsePlasma(p, PlasmaRemove, 60); err == nil {
+		t.Fatalf("plasma cut stranded sectors 50 and 60")
+	}
+	if p.GetQuantity(PLASMA) != before-1 {
+		t.Errorf("a refused cut consumed a plasma device")
+	}
+	// with a second route between them (via 70) the cut is allowed
+	for _, s := range []int{50, 60} {
+		u.Sectors[s].AddWarp(70)
+		u.Sectors[70].AddWarp(s)
+	}
+
 	// remove it (two-way)
 	if _, err := u.UsePlasma(p, PlasmaRemove, 60); err != nil {
 		t.Fatalf("plasma remove: %v", err)

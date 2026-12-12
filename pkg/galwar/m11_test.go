@@ -364,7 +364,7 @@ func TestFedCounterCabalErodes(t *testing.T) {
 	cabal := u.EnsureNPC("cabal")
 	fortress := u.gateFactionPlanet(cabal, 1500000, cabalStrongholdName, 15000)
 	before := fortress.GetQuantity(FIGHTERS)
-	u.fedCounterCabal()
+	u.fedCounterCabal(Now().Unix())
 	after := fortress.GetQuantity(FIGHTERS)
 	if after >= before {
 		t.Errorf("Federation did not erode the Cabal: %d -> %d", before, after)

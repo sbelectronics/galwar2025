@@ -113,6 +113,14 @@ func (u *UniverseType) MovePlayer(p *Player, dest int) ([]string, error) {
 		owner := hostile.GetOwnerPlayer()
 		blasted := 0
 		escaped := false
+		// the paper, as mine_check wrote it (TWLIB1.PAS:768-792)
+		u.Report(now, "%s hit sector mines !", p.GetName())
+		lostF, lostH := 0, 0
+		tallied := false
+		tally := func() {
+			u.Report(now, "Lost a total of %d fighters and %d holds!", lostF, lostH)
+			tallied = true
+		}
 		for hostile.GetQuantity(MINES) > 0 {
 			hostile.AdjustQuantity(MINES, -1)
 			blasted++
@@ -121,8 +129,10 @@ func (u *UniverseType) MovePlayer(p *Player, dest int) ([]string, error) {
 				continue
 			}
 			f, h := mineBlast(p)
+			lostF, lostH = lostF+f, lostH+h
 			report = append(report, fmt.Sprintf("A mine belonging to %s detonates! You lose %d fighters and %d holds.", owner.GetName(), f, h))
 			if p.GetQuantity(FIGHTERS) <= 0 {
+				tally()
 				if u.tryEmWarp(p, now) {
 					report = append(report, "Your Emergency Warp fires, hurling you clear of the minefield!")
 					u.AddNews(hostile.Owner, now, fmt.Sprintf("Your minefield in sector %d drove off %s (they emergency-warped away).", dest, p.GetName()))
@@ -134,6 +144,9 @@ func (u *UniverseType) MovePlayer(p *Player, dest int) ([]string, error) {
 				u.KillPlayer(p, now)
 				break
 			}
+		}
+		if !tallied {
+			tally()
 		}
 		if !p.IsDead() && !escaped {
 			u.AddNews(hostile.Owner, now, fmt.Sprintf("%s hit your minefield in sector %d (%d mines expended).", p.GetName(), dest, blasted))

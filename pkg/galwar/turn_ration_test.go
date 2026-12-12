@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -145,8 +146,8 @@ func worldYAML(t *testing.T, u *UniverseType) string {
 	return string(data)
 }
 
-// rewindToV7 turns a current database back into a version-7 one: the column
-// v8 added is dropped and the version marker reset.
+// rewindToV7 turns a current database back into a version-7 one: the
+// columns v8 and v9 added are dropped and the version marker reset.
 func rewindToV7(t *testing.T, path string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+path)
@@ -156,6 +157,7 @@ func rewindToV7(t *testing.T, path string) {
 	defer db.Close()
 	for _, ddl := range []string{
 		`ALTER TABLE players DROP COLUMN turns_bought`,
+		`ALTER TABLE players DROP COLUMN plasma_used`,
 		`UPDATE meta SET value='7' WHERE key='schema_version'`,
 	} {
 		if _, err := db.Exec(ddl); err != nil {
@@ -214,8 +216,8 @@ func TestSchemaV7MigrationPreservesWorld(t *testing.T) {
 	}
 	defer store2.Close()
 	var version string
-	if err := store2.db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&version); err != nil || version != "8" {
-		t.Fatalf("schema version after migration = %q (err %v); want 8", version, err)
+	if err := store2.db.QueryRow(`SELECT value FROM meta WHERE key='schema_version'`).Scan(&version); err != nil || version != schemaVersion {
+		t.Fatalf("schema version after migration = %q (err %v); want %s", version, err, schemaVersion)
 	}
 	u2 := NewUniverse()
 	if ok, err := store2.LoadUniverse(u2); err != nil || !ok {
@@ -227,10 +229,10 @@ func TestSchemaV7MigrationPreservesWorld(t *testing.T) {
 		}
 	}
 	if got := worldYAML(t, u2); got != want {
-		t.Errorf("the world changed across the v7->v8 migration (yaml %d vs %d bytes)", len(got), len(want))
+		t.Errorf("the world changed across the v7->current migration (yaml %d vs %d bytes)", len(got), len(want))
 	}
 
-	// and it saves and loads again as v8
+	// and it saves and loads again at the current version
 	if err := store2.SaveUniverse(u2.Snapshot()); err != nil {
 		t.Fatalf("save after migration: %v", err)
 	}
@@ -239,7 +241,7 @@ func TestSchemaV7MigrationPreservesWorld(t *testing.T) {
 		t.Fatalf("reload: ok=%v err=%v", ok, err)
 	}
 	if got := worldYAML(t, u3); got != want {
-		t.Errorf("the world changed on the first v8 save")
+		t.Errorf("the world changed on the first save after migrating")
 	}
 }
 
@@ -343,9 +345,19 @@ func TestMigrateRealDatabase(t *testing.T) {
 		t.Fatalf("reload after save: ok=%v err=%v", ok, err)
 	}
 	for _, p := range u.Players.Players {
-		if p.TurnsBought != 0 && from != schemaVersion {
+		if n, _ := strconv.Atoi(from); p.TurnsBought != 0 && n < 8 {
 			t.Errorf("%s migrated with TurnsBought %d", p.Name, p.TurnsBought)
 		}
+		if p.PlasmaUsed != 0 && from != schemaVersion {
+			t.Errorf("%s migrated with PlasmaUsed %d", p.Name, p.PlasmaUsed)
+		}
+	}
+	// what the first night under this build will do to the warp map: the
+	// Auto-Relinker rejoins any sector cut off from Sol (in memory only)
+	if links := u2.repairConnectivity(); len(links) == 0 {
+		t.Logf("warp map: every sector reachable from Sol; the first night's relinker will change nothing")
+	} else {
+		t.Logf("warp map: the first night's relinker will add %d warps to rejoin stranded sectors: %v", len(links), links)
 	}
 	t.Logf("schema v%s -> v%s: %d players (%d credits aboard, %d banked), %d planets, %d defense forces, %d ports, %d sectors - all preserved",
 		from, schemaVersion, before[0], before[1], before[2], before[3], before[4], before[5], before[6])

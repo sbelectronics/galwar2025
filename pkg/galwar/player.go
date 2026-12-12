@@ -34,6 +34,10 @@ type Player struct {
 	// maintenance, against the turn_buy_limit ration. It belongs to the
 	// trader, not the ship: dying doesn't refill the day's ration.
 	TurnsBought int
+	// PlasmaUsed counts the plasma devices used since the last nightly
+	// maintenance, against plasma_per_day. Like TurnsBought it belongs to the
+	// trader, not the ship.
+	PlasmaUsed int
 	ObjectBase
 	InventoryBase
 }

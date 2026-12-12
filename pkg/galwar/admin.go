@@ -184,6 +184,7 @@ func (u *UniverseType) ForceRename(admin *Player, targetHandle, newName string) 
 	}
 	old := target.GetName()
 	target.Name = newName
+	u.renameInPaper(old, newName) // the paper is public; the old handle goes
 	u.ResolveReports(old)
 	u.AddAudit(Now().Unix(), admin.GetName(), "rename", old+" -> "+newName)
 	u.MarkDirty()

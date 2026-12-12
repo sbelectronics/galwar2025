@@ -28,6 +28,7 @@ type playerRow struct {
 	bankBalance int
 	bankedTurns int
 	turnsBought int
+	plasmaUsed  int
 }
 
 type newsRow struct {
@@ -101,6 +102,7 @@ type Snapshot struct {
 	news         []newsRow
 	reports      []reportRow
 	audit        []auditRow
+	paper        []PaperLine
 }
 
 // systemsToString / systemsFromString serialize the per-system damage
@@ -183,6 +185,7 @@ func (u *UniverseType) Snapshot() *Snapshot {
 			bankBalance: p.BankBalance,
 			bankedTurns: p.BankedTurns,
 			turnsBought: p.TurnsBought,
+			plasmaUsed:  p.PlasmaUsed,
 		})
 		snapCommodities(&s.commodities, "player", string(p.Id), p.Inventory)
 	}
@@ -209,6 +212,8 @@ func (u *UniverseType) Snapshot() *Snapshot {
 	for _, a := range u.Audit {
 		s.audit = append(s.audit, auditRow{at: a.At, actor: a.Actor, action: a.Action, detail: a.Detail})
 	}
+
+	s.paper = u.Newspaper() // copies: the persister writes it off the actor
 
 	for i, p := range u.Ports.Ports {
 		s.ports = append(s.ports, portRow{

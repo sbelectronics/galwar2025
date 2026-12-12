@@ -388,6 +388,7 @@ func TestStoreMigrationV1toV2(t *testing.T) {
 		`ALTER TABLE players DROP COLUMN bank_balance`,
 		`ALTER TABLE players DROP COLUMN banked_turns`,
 		`ALTER TABLE players DROP COLUMN turns_bought`,
+		`ALTER TABLE players DROP COLUMN plasma_used`,
 	} {
 		if _, err := db.Exec(ddl); err != nil {
 			t.Fatalf("regress %q: %v", ddl, err)

@@ -178,11 +178,18 @@ func (u *UniverseType) Generate(numsec int) {
 }
 
 // repairConnectivity links any sector unreachable from sector 1 back into
-// the connected component with a two-way warp. Returns the number of links
-// added.
-func (u *UniverseType) repairConnectivity() int {
+// the connected component with a two-way warp - the original's CheckWarps
+// Auto-Relinker (MAINT1.PAS:536). It runs at generation and every night.
+// The new link goes to a random reachable sector outside the Federation core
+// that has a free warp slot, falling back to any reachable sector outside the
+// core, then to any reachable sector at all. Returns the links added.
+func (u *UniverseType) repairConnectivity() [][2]int {
 	numsec := len(u.Sectors) - 1
+	if numsec < 2 {
+		return nil
+	}
 	reachable := make([]bool, len(u.Sectors))
+	maxWarps := u.ConfigInt("max_warps", 8)
 
 	bfs := func(start int) {
 		queue := []int{start}
@@ -200,20 +207,35 @@ func (u *UniverseType) repairConnectivity() int {
 	}
 	bfs(1)
 
-	relinked := 0
+	var relinked [][2]int
 	for s := 2; s <= numsec; s++ {
 		if reachable[s] {
 			continue
 		}
-		for {
-			t := randSec(numsec)
-			if reachable[t] {
-				u.Sectors[s].AddWarp(t)
-				u.Sectors[t].AddWarp(s)
-				break
+		var roomy, outside, any []int
+		for t := 1; t <= numsec; t++ {
+			if !reachable[t] {
+				continue
+			}
+			any = append(any, t)
+			if t > 10 {
+				outside = append(outside, t)
+				if len(u.Sectors[t].Warps) < maxWarps {
+					roomy = append(roomy, t)
+				}
 			}
 		}
-		relinked++
+		pool := roomy
+		if len(pool) == 0 {
+			pool = outside
+		}
+		if len(pool) == 0 {
+			pool = any
+		}
+		t := pool[rand.Intn(len(pool))]
+		u.Sectors[s].AddWarp(t)
+		u.Sectors[t].AddWarp(s)
+		relinked = append(relinked, [2]int{s, t})
 		bfs(s) // everything in s's component is now reachable too
 	}
 	return relinked

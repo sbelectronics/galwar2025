@@ -71,6 +71,7 @@ func (u *UniverseType) forfeitAssets(p *Player, now int64) {
 		}
 		planet.Owner = heir.Id
 		u.AddNews(p.Id, now, fmt.Sprintf("Your planet %s in sector %d has revolted to %s.", planet.Name, planet.Sector, heir.GetName()))
+		u.Report(now, "Planet %s revolted to %s", planet.Name, heir.GetName())
 	}
 }
 
@@ -101,6 +102,10 @@ func (u *UniverseType) KillPlayer(p *Player, now int64) {
 	if p.IsDead() {
 		return
 	}
+	// the paper's death line, unless the event already wrote it where the
+	// original did (reportDestroyed); then any planets revolt (kill_player)
+	u.reportDestroyed(p, now)
+	delete(u.deathReported, p.Id)
 	p.TimesDied++
 	p.DiedAt = now
 	u.forfeitAssets(p, now)

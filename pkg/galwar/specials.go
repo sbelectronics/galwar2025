@@ -2,6 +2,7 @@ package galwar
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 )
 
@@ -24,6 +25,18 @@ const (
 // simplified to add/remove (no mid-warp rerouting). Sectors 1-10 are
 // protected and a sector can hold at most max_warps links. Costs 1 plasma and
 // 1 turn.
+//
+// Guardrails, deliberate deviations: the original's only defence against a
+// rich player rewiring the galaxy into islands was the nightly Auto-Relinker,
+// a sysop toggle that shipped switched off. Here:
+//   - a cut that would leave the two sectors unconnected is refused, so no
+//     sector can ever be stranded (or a trader trapped);
+//   - warps touching the Federation's border ring (the sectors linked
+//     directly to 1-10) can't be cut, so the core can't be choked down to a
+//     single fortified corridor;
+//   - each trader may use plasma_per_day devices a day (default 10);
+//   - every use is audited for the sysop, and owners of planets and defense
+//     forces at either end hear about it in their news.
 func (u *UniverseType) UsePlasma(p *Player, action PlasmaAction, target int) ([]string, error) {
 	if p.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
@@ -57,29 +70,150 @@ func (u *UniverseType) UsePlasma(p *Player, action PlasmaAction, target int) ([]
 		if len(u.Sectors[target].Warps) >= maxWarps {
 			return nil, NewGameError(ErrNotEnoughQuantity, "That sector already has the maximum number of warps.")
 		}
+		if err := u.checkPlasmaRation(p); err != nil {
+			return nil, err
+		}
 		if err := u.spendTurn(p); err != nil {
 			return nil, err
 		}
 		u.Sectors[src].AddWarp(target)
 		u.Sectors[target].AddWarp(src)
-		p.AdjustQuantity(PLASMA, -1)
-		u.MarkDirty()
+		u.notePlasma(p, "added", src, target)
 		return []string{fmt.Sprintf("High plasma activity detected. A warp now links sectors %d and %d.", src, target)}, nil
 
 	case PlasmaRemove:
 		if !u.Sectors[src].HasWarp(target) {
 			return nil, NewGameError(ErrNotFound, "There is no warp to that sector.")
 		}
+		if u.fedBorder(src) || u.fedBorder(target) {
+			return nil, NewGameError(ErrFedRestricted, "The Federation guards the warps around its core; they cannot be severed.")
+		}
+		if !u.connectedWithout(src, target) {
+			return nil, NewGameError(ErrFedRestricted, "Severing that warp would strand sectors from the rest of the galaxy. The Federation forbids it.")
+		}
+		if err := u.checkPlasmaRation(p); err != nil {
+			return nil, err
+		}
 		if err := u.spendTurn(p); err != nil {
 			return nil, err
 		}
 		u.Sectors[src].RemoveWarp(target)
 		u.Sectors[target].RemoveWarp(src)
-		p.AdjustQuantity(PLASMA, -1)
-		u.MarkDirty()
+		u.notePlasma(p, "severed", src, target)
 		return []string{fmt.Sprintf("High plasma activity detected. The warp between sectors %d and %d is severed.", src, target)}, nil
 	}
 	return nil, NewGameError(ErrUnknown, "Unknown plasma action.")
+}
+
+// unlimitedPlasma is PlasmaRoom's answer when there is no daily limit.
+const unlimitedPlasma = math.MaxInt32
+
+// PlasmaRoom is how many more plasma devices the player may use before the
+// next nightly maintenance (config plasma_per_day, default 10; 0 or less
+// means no limit). The count belongs to the trader, not the ship: dying
+// doesn't reset it.
+func (u *UniverseType) PlasmaRoom(p *Player) int {
+	limit := u.ConfigInt("plasma_per_day", 10)
+	if limit <= 0 {
+		return unlimitedPlasma
+	}
+	return max(limit-p.PlasmaUsed, 0)
+}
+
+func (u *UniverseType) checkPlasmaRation(p *Player) error {
+	if u.PlasmaRoom(p) < 1 {
+		return NewGameError(ErrNotEnoughQuantity, fmt.Sprintf(
+			"The plasma conduits need to recharge: a trader may use %d plasma devices a day. Try again tomorrow.",
+			u.ConfigInt("plasma_per_day", 10)))
+	}
+	return nil
+}
+
+// notePlasma charges a completed plasma use - the device and a use of the
+// day's allowance - and records it: an audit entry for the sysop, and news
+// for whoever holds a planet or defense force at either end (the original
+// logged every use to the news file, "High plasma activity detected").
+func (u *UniverseType) notePlasma(p *Player, verb string, src, target int) {
+	p.AdjustQuantity(PLASMA, -1)
+	p.PlasmaUsed++
+	now := Now().Unix()
+	u.AddAudit(now, p.GetName(), "plasma", fmt.Sprintf("%s the warp %d<->%d", verb, src, target))
+	u.Report(now, "High plasma activity detected.") // anonymous, as in the original (GWMISC.PAS:165)
+	told := map[PlayerId]bool{p.Id: true}
+	tell := func(owner PlayerId, what string, sec int) {
+		if told[owner] {
+			return
+		}
+		if q := u.Players.GetById(owner); q == nil || q.IsNPC() {
+			return
+		}
+		told[owner] = true
+		u.AddNews(owner, now, fmt.Sprintf("High plasma activity near your %s in sector %d: %s %s the warp between sectors %d and %d.",
+			what, sec, p.GetName(), verb, src, target))
+	}
+	for _, sec := range []int{src, target} {
+		for _, pl := range u.Planets.Planets {
+			if pl.Sector == sec {
+				tell(pl.Owner, "planet", sec)
+			}
+		}
+		for _, bg := range u.Battlegroups.Battlegroups {
+			if bg.Sector == sec {
+				tell(bg.Owner, "defense force", sec)
+			}
+		}
+	}
+	u.MarkDirty()
+}
+
+// fedBorder reports whether sec is in the Federation's border ring: outside
+// the core (sectors 1-10) but linked directly to it in either direction.
+func (u *UniverseType) fedBorder(sec int) bool {
+	if sec <= 10 || sec >= len(u.Sectors) {
+		return false
+	}
+	for _, w := range u.Sectors[sec].Warps {
+		if w >= 1 && w <= 10 {
+			return true
+		}
+	}
+	for f := 1; f <= 10 && f < len(u.Sectors); f++ {
+		if u.Sectors[f].HasWarp(sec) {
+			return true
+		}
+	}
+	return false
+}
+
+// connectedWithout reports whether a and b can still reach each other, both
+// ways, once the warps between them are gone. Removing an edge can only
+// split the galaxy if its two ends end up apart, so this is the whole test
+// for "would this cut strand anyone".
+func (u *UniverseType) connectedWithout(a, b int) bool {
+	reaches := func(from, to int) bool {
+		seen := make([]bool, len(u.Sectors))
+		seen[from] = true
+		queue := []int{from}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, w := range u.Sectors[cur].Warps {
+				if (cur == a && w == b) || (cur == b && w == a) {
+					continue
+				}
+				if w < 1 || w >= len(u.Sectors) || seen[w] {
+					continue
+				}
+				if w == to {
+					return true
+				}
+				seen[w] = true
+				queue = append(queue, w)
+			}
+		}
+		return false
+	}
+	return reaches(a, b) && reaches(b, a)
 }
 
 // UsePulsar drops pulsar bombs on the player's own planet in the current
@@ -106,7 +240,7 @@ func (u *UniverseType) UsePulsar(p *Player, bombs int) ([]string, error) {
 		return nil, err
 	}
 	p.AdjustQuantity(PULSAR, -bombs)
-	report := u.bombPlanet(planet, 1000*bombs)
+	report := u.bombPlanet(planet, bombs, 1000*bombs)
 	u.MarkDirty()
 	return report, nil
 }
@@ -144,7 +278,7 @@ func (u *UniverseType) UsePulsarTube(p *Player, bombs int) ([]string, error) {
 	owner := planet.Owner
 	name := planet.Name
 	p.AdjustQuantity(PULSAR, -bombs)
-	report := u.bombPlanet(planet, 500*bombs)
+	report := u.bombPlanet(planet, bombs, 500*bombs)
 	if owner != p.Id {
 		u.AddNews(owner, Now().Unix(), fmt.Sprintf("Your planet %s in sector %d was pulsar-bombed from orbit by %s!", name, p.Sector, p.GetName()))
 	}
@@ -152,17 +286,21 @@ func (u *UniverseType) UsePulsarTube(p *Player, bombs int) ([]string, error) {
 	return report, nil
 }
 
-// bombPlanet applies perBomb production damage to each of the planet's ore,
-// organics, and equipment (capping stock at 10x the new rate), destroying the
-// planet if all three production rates reach zero. Shared by the owned-planet
-// bomb and the orbital Pulsar Tube.
-func (u *UniverseType) bombPlanet(planet *Planet, perBomb int) []string {
+// bombPlanet applies damage (bombs' worth of production) to each of the
+// planet's ore, organics, and equipment (capping stock at 10x the new rate),
+// destroying the planet if all three production rates reach zero. Shared by
+// the owned-planet bomb and the orbital Pulsar Tube; both make the paper, as
+// in the original (PulsarBomb, PLANET.PAS:314; PulsarLaunch, DEVICE.PAS:954).
+func (u *UniverseType) bombPlanet(planet *Planet, bombs, damage int) []string {
+	now := Now().Unix()
 	report := []string{fmt.Sprintf("Pulsar bombardment of %s:", planet.Name)}
-	lost, dead := wreckProduction(planet, perBomb)
+	u.Report(now, "%s hit by %d pulsar bombs!", planet.Name, bombs)
+	lost, dead := wreckProduction(planet, damage)
 	for i, name := range planetGoods {
 		report = append(report, fmt.Sprintf("  %s production destroyed: %d", name, lost[i]))
 	}
 	if dead {
+		u.Report(now, "%s destroyed!", planet.Name)
 		report = append(report, fmt.Sprintf("%s's structure collapses - the planet is destroyed!", planet.Name))
 		u.Planets.RemovePlanet(planet)
 	}

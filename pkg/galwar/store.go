@@ -28,7 +28,7 @@ func boolToInt(b bool) int {
 // scale and flush rate. If it ever becomes a bottleneck, the upgrade path is
 // per-entity dirty tracking, not a schema change.
 
-const schemaVersion = "8"
+const schemaVersion = "9"
 
 // migration from v1 (M2): commodities gained a restock clock
 const schemaV1toV2 = `ALTER TABLE commodities ADD COLUMN last_restock INTEGER NOT NULL DEFAULT 0;`
@@ -75,6 +75,12 @@ const schemaV7toV8 = `
 ALTER TABLE players ADD COLUMN turns_bought INTEGER NOT NULL DEFAULT 0;
 `
 
+// migration from v8: the daily plasma-device counter (plasma_per_day).
+// Existing players start the day having used none.
+const schemaV8toV9 = `
+ALTER TABLE players ADD COLUMN plasma_used INTEGER NOT NULL DEFAULT 0;
+`
+
 const storeSchema = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -103,7 +109,8 @@ CREATE TABLE IF NOT EXISTS players (
 	ever_moved   INTEGER NOT NULL DEFAULT 0,
 	bank_balance INTEGER NOT NULL DEFAULT 0,
 	banked_turns INTEGER NOT NULL DEFAULT 0,
-	turns_bought INTEGER NOT NULL DEFAULT 0
+	turns_bought INTEGER NOT NULL DEFAULT 0,
+	plasma_used  INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS news (
 	player_id TEXT NOT NULL,
@@ -123,6 +130,13 @@ CREATE TABLE IF NOT EXISTS audit (
 	actor  TEXT NOT NULL,
 	action TEXT NOT NULL,
 	detail TEXT NOT NULL
+);
+-- the galactic newspaper (newspaper.go), in rowid order. A new table only,
+-- so no schema version bump: a v9 database gains it on open, and a v9 build
+-- opening a database that has it simply ignores it
+CREATE TABLE IF NOT EXISTS newspaper (
+	at   INTEGER NOT NULL,
+	line TEXT NOT NULL
 );
 -- login sessions are operational state, not world state: SaveUniverse never
 -- touches this table
@@ -219,6 +233,7 @@ func OpenStore(path string) (*Store, error) {
 		"5": {schemaV5toV6, "6"},
 		"6": {schemaV6toV7, "7"},
 		"7": {schemaV7toV8, "8"},
+		"8": {schemaV8toV9, "9"},
 	}
 	for v != schemaVersion {
 		mig, ok := migrations[v]
@@ -262,7 +277,7 @@ func (s *Store) SaveUniverse(snap *Snapshot) error {
 	}
 	defer tx.Rollback()
 
-	for _, table := range []string{"sectors", "warps", "players", "ports", "planets", "battlegroups", "commodities", "config", "news", "reports", "audit"} {
+	for _, table := range []string{"sectors", "warps", "players", "ports", "planets", "battlegroups", "commodities", "config", "news", "reports", "audit", "newspaper"} {
 		if _, err := tx.Exec("DELETE FROM " + table); err != nil {
 			return err
 		}
@@ -288,12 +303,12 @@ func (s *Store) SaveUniverse(snap *Snapshot) error {
 		}
 	}
 
-	insPlayer, err := tx.Prepare(`INSERT INTO players (id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns, turns_bought) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	insPlayer, err := tx.Prepare(`INSERT INTO players (id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns, turns_bought, plasma_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
 	for _, p := range snap.players {
-		if _, err := insPlayer.Exec(p.id, p.email, p.name, p.sector, p.money, p.googleSub, p.passHash, p.lastSeen, p.timesDied, p.diedAt, p.systems, boolToInt(p.banned), boolToInt(p.expired), boolToInt(p.everMoved), p.bankBalance, p.bankedTurns, p.turnsBought); err != nil {
+		if _, err := insPlayer.Exec(p.id, p.email, p.name, p.sector, p.money, p.googleSub, p.passHash, p.lastSeen, p.timesDied, p.diedAt, p.systems, boolToInt(p.banned), boolToInt(p.expired), boolToInt(p.everMoved), p.bankBalance, p.bankedTurns, p.turnsBought, p.plasmaUsed); err != nil {
 			return err
 		}
 	}
@@ -324,6 +339,16 @@ func (s *Store) SaveUniverse(snap *Snapshot) error {
 	}
 	for _, a := range snap.audit {
 		if _, err := insAudit.Exec(a.at, a.actor, a.action, a.detail); err != nil {
+			return err
+		}
+	}
+
+	insPaper, err := tx.Prepare(`INSERT INTO newspaper (at, line) VALUES (?, ?)`)
+	if err != nil {
+		return err
+	}
+	for _, l := range snap.paper {
+		if _, err := insPaper.Exec(l.At, l.Text); err != nil {
 			return err
 		}
 	}
@@ -460,7 +485,7 @@ func (s *Store) LoadUniverse(u *UniverseType) (bool, error) {
 	}
 
 	// players
-	rows, err = s.db.Query(`SELECT id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns, turns_bought FROM players ORDER BY rowid`)
+	rows, err = s.db.Query(`SELECT id, email, name, sector, money, google_sub, pass_hash, last_seen, times_died, died_at, systems, banned, expired, ever_moved, bank_balance, banked_turns, turns_bought, plasma_used FROM players ORDER BY rowid`)
 	if err != nil {
 		return false, err
 	}
@@ -468,7 +493,7 @@ func (s *Store) LoadUniverse(u *UniverseType) (bool, error) {
 		p := &Player{}
 		var id, systems string
 		var banned, expired, everMoved int
-		if err := rows.Scan(&id, &p.Email, &p.Name, &p.Sector, &p.Money, &p.GoogleSub, &p.PassHash, &p.LastSeen, &p.TimesDied, &p.DiedAt, &systems, &banned, &expired, &everMoved, &p.BankBalance, &p.BankedTurns, &p.TurnsBought); err != nil {
+		if err := rows.Scan(&id, &p.Email, &p.Name, &p.Sector, &p.Money, &p.GoogleSub, &p.PassHash, &p.LastSeen, &p.TimesDied, &p.DiedAt, &systems, &banned, &expired, &everMoved, &p.BankBalance, &p.BankedTurns, &p.TurnsBought, &p.PlasmaUsed); err != nil {
 			rows.Close()
 			return false, err
 		}
@@ -536,6 +561,23 @@ func (s *Store) LoadUniverse(u *UniverseType) (bool, error) {
 			return false, err
 		}
 		u.Audit = append(u.Audit, a)
+	}
+	if err := rows.Close(); err != nil {
+		return false, err
+	}
+
+	// newspaper
+	rows, err = s.db.Query(`SELECT at, line FROM newspaper ORDER BY rowid`)
+	if err != nil {
+		return false, err
+	}
+	for rows.Next() {
+		l := &PaperLine{}
+		if err := rows.Scan(&l.At, &l.Text); err != nil {
+			rows.Close()
+			return false, err
+		}
+		u.Paper = append(u.Paper, l)
 	}
 	if err := rows.Close(); err != nil {
 		return false, err

@@ -53,6 +53,8 @@ func (u *UniverseType) SeedDefaultConfig() {
 		"starting_fighters":     "200",
 		"turns_per_day":         "250",
 		"turn_buy_limit":        "100", // turns one trader may buy at Sol per day; 0 = no limit
+		"plasma_per_day":        "10",  // plasma devices one trader may use per day; 0 = no limit
+		"newspaper_lines":       "75",  // lines the newspaper keeps at each nightly trim (trim_log); 0 = keep all
 		"planet_max_mines":      "1000",
 		"planet_max_cloaks":     "30", // each planetary cloak hides the planet 10% of the time, to 95%
 		"planet_max_prod":       "20000",

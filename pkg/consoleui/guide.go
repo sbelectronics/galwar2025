@@ -122,7 +122,11 @@ isn't shot up. Type the letter, or ? for the list:
       selling a good you name, with a course to it.
   [U] Universe specifics - sectors, ports, planets, and how many traders are
       active right now. (If that last number is healthy, you've got company.)
-  [W] What happened - re-show recent news you may have scrolled past.`},
+  [W] What happened - re-show recent news you may have scrolled past.
+  [N] Newspaper - the galaxy's own log, the same for everyone: battles,
+      deaths, captured and bombed planets, new planets, plasma activity, and
+      each night's report of the factions on the move. It keeps the last 75
+      lines at each nightly maintenance.`},
 
 	{"Ports and Trading", `
 Ordinary ports trade Ore, Organics, and Equipment. Each port buys some goods
@@ -218,7 +222,10 @@ of a device is enough - a second copy does nothing (except cloaks; see below).
 
 From Sol's stockpile: the Plasma Device (the W command) rewires warps - adding
 or cutting a two-way link between your sector and another. It won't touch
-sectors 1 through 10. Pulsar bombs wreck planetary production. Genesis founds
+sectors 1 through 10, the Federation won't let you cut the warps around them
+or any warp that would leave sectors stranded, and a trader may use ten a
+day. Every use shows up in the news of anyone holding a planet or defense
+force at either end. Pulsar bombs wreck planetary production. Genesis founds
 planets. Emergency Warp saves your life, once each.`},
 
 	{"The Powers That Be", `

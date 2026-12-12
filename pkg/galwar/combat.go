@@ -113,6 +113,7 @@ func (u *UniverseType) AttackPlayer(attacker *Player, targetId PlayerId, commit 
 	now := Now().Unix()
 	sector := attacker.Sector
 	var report []string
+	u.Report(now, "%s attacked %s", attacker.GetName(), target.GetName())
 
 	// the exchange: committed fighters vs the defender's full complement
 	aLoss, dLoss := attrition(commit, target.GetQuantity(FIGHTERS))
@@ -171,6 +172,8 @@ func (u *UniverseType) resolveKill(killer *Player, victim *Player, now int64, re
 		return append(report, fmt.Sprintf("%s's Emergency Warp fires - they vanish before you can finish them off!", victim.GetName()))
 	}
 	report = append(report, fmt.Sprintf("%s's ship is destroyed!", victim.GetName()))
+	// the paper reports the death before the wreck's mines go off (KillHim)
+	u.reportDestroyed(victim, now)
 
 	if salvage := u.salvageHolds(killer, victim); salvage > 0 {
 		report = append(report, fmt.Sprintf("You salvage %d cargo holds from the wreckage.", salvage))
@@ -254,6 +257,7 @@ func (u *UniverseType) InvadePlanet(attacker *Player, commit int) ([]string, err
 	oldOwner := planet.Owner
 	startFighters := attacker.GetQuantity(FIGHTERS)
 	var report []string
+	u.Report(now, "%s attacked planet %s", attacker.GetName(), planet.Name)
 
 	// fighter attrition against the garrison
 	if garrison := planet.GetQuantity(FIGHTERS); garrison > 0 {
@@ -311,11 +315,19 @@ func (u *UniverseType) InvadePlanet(attacker *Player, commit int) ([]string, err
 	planet.Owner = attacker.Id
 	report = append(report, fmt.Sprintf("You have captured %s!", planet.Name))
 	u.AddNews(oldOwner, now, fmt.Sprintf("Your planet %s in sector %d has been captured by %s!", planet.Name, sector, attacker.GetName()))
+	loser := "its owner"
+	if q := u.Players.GetById(oldOwner); q != nil {
+		loser = q.GetName()
+	}
+	u.Report(now, "%s defeated %s and took the planet.", attacker.GetName(), loser)
 
 	// damageplanet: a hard-fought assault (fighters spent / 20 >= 100) wrecks
 	// the planet's economy, and can destroy it outright (PLANET.PAS:327-363)
 	if dam := (startFighters - attacker.GetQuantity(FIGHTERS)) / 20; dam >= 100 {
-		if _, dead := wreckProduction(planet, dam); dead {
+		lost, dead := wreckProduction(planet, dam)
+		u.Report(now, "%s lost : %d ore, %d org, %d eqp production!", planet.Name, lost[0], lost[1], lost[2])
+		if dead {
+			u.Report(now, "%s destroyed!", planet.Name)
 			report = append(report, fmt.Sprintf("The assault was so fierce that %s's structure collapses - the planet is destroyed!", planet.Name))
 			u.Planets.RemovePlanet(planet)
 		} else {
@@ -332,23 +344,32 @@ func (u *UniverseType) InvadePlanet(attacker *Player, commit int) ([]string, err
 // killer down with the ship.
 func (u *UniverseType) detonateCarriedMines(killer *Player, victim *Player, now int64, report []string) []string {
 	mines := victim.GetQuantity(MINES)
+	if mines <= 0 {
+		return report
+	}
+	u.Report(now, "%s hit mines!", killer.GetName())
+	lostF, lostH := 0, 0
+	tally := func() { u.Report(now, "Lost a total of %d fighters and %d holds!", lostF, lostH) }
 	for m := 0; m < mines; m++ {
 		if u.absorbMine(killer) {
 			report = append(report, fmt.Sprintf("One of %s's cargo mines detonates - your Mine Deflector absorbs the blast!", victim.GetName()))
 			continue
 		}
 		f, h := mineBlast(killer)
+		lostF, lostH = lostF+f, lostH+h
 		report = append(report, fmt.Sprintf("One of %s's cargo mines detonates! You lose %d fighters and %d holds.", victim.GetName(), f, h))
 		if killer.GetQuantity(FIGHTERS) <= 0 {
+			tally()
 			if u.tryEmWarp(killer, now) {
 				report = append(report, "Your Emergency Warp fires, hurling you clear of the blast!")
-				break
+				return report
 			}
 			report = append(report, "The blast tears your ship apart! The Traders Guild will reconstruct you tomorrow.")
 			u.KillPlayer(killer, now)
-			break
+			return report
 		}
 	}
+	tally()
 	return report
 }
 
@@ -439,6 +460,11 @@ func (u *UniverseType) battleSector(sender *Player, sec int, fleet *int, now int
 		if gf := garrison.GetQuantity(FIGHTERS); gf > 0 {
 			owner := garrison.GetOwnerPlayer()
 			note(fmt.Sprintf("Sector %d - %d fighters belonging to %s", sec, gf, owner.GetName()))
+			if sender.IsNPC() {
+				u.Report(now, "%d %s fighters attacked %s's defense force.", *fleet, factionTroops(sender), owner.GetName())
+			} else {
+				u.Report(now, "%s's battle group attacked %s's defense force !", sender.GetName(), owner.GetName())
+			}
 			aLoss, dLoss := attrition(*fleet, gf)
 			*fleet -= aLoss
 			garrison.AdjustQuantity(FIGHTERS, -dLoss)
@@ -462,6 +488,11 @@ func (u *UniverseType) battleSector(sender *Player, sec int, fleet *int, now int
 					garrison.AdjustQuantity(MINES, -1)
 				}
 				note(fmt.Sprintf("  Mines hit! %d ships destroyed clearing %d mines.", lost, blown))
+				if sender.IsNPC() {
+					u.Report(now, "%s hit mines in sector %d", sender.GetName(), sec)
+				} else {
+					u.Report(now, "%s's battle group hit mines belonging to %s.", sender.GetName(), garrison.GetOwnerPlayer().GetName())
+				}
 				u.AddNews(garrison.Owner, now, fmt.Sprintf("%s's battle group hit your minefield in sector %d: they lost %d ships, %d mines expended.", sender.GetName(), sec, lost, blown))
 			}
 		}
@@ -495,6 +526,9 @@ func (u *UniverseType) battleSector(sender *Player, sec int, fleet *int, now int
 		if !battleMode {
 			continue
 		}
+		// the original named the sector's garrison owner here, not the ship
+		// attacked (TWARS.PAS:1055) - a slip; the paper names the ship's trader
+		u.Report(now, "%s's battle group attacked %s!", sender.GetName(), p.GetName())
 		bLoss, cLoss := attrition(*fleet, p.GetQuantity(FIGHTERS))
 		*fleet -= bLoss
 		p.AdjustQuantity(FIGHTERS, -cLoss)

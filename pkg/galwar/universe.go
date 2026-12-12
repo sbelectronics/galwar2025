@@ -24,10 +24,17 @@ type UniverseType struct {
 	News         []*NewsItem
 	Reports      []*Report
 	Audit        []*AuditEntry
+	Paper        []*PaperLine // the galactic newspaper (newspaper.go)
 
 	filename    string
 	tasks       chan *task
 	dirtyNotify func()
+
+	// newspaper bookkeeping, never persisted: the open section and whether
+	// its heading is written yet, and deaths already reported this event
+	paperSection        string
+	paperSectionWritten bool
+	deathReported       map[PlayerId]bool
 }
 
 // SetDirtyNotifier registers the persistence hook invoked by MarkDirty.

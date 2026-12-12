@@ -82,6 +82,8 @@ func (u *UniverseType) federationRetaliation(attacker *Player, sector int, now i
 	if gf <= 0 {
 		return report
 	}
+	// in the original's words for a Federation attack (MAINT2.PAS:711)
+	u.Report(now, "%d Federation fighters attacked %s!", gf, attacker.GetName())
 	aLoss, dLoss := attrition(attacker.GetQuantity(FIGHTERS), gf)
 	attacker.AdjustQuantity(FIGHTERS, -aLoss)
 	garrison.AdjustQuantity(FIGHTERS, -dLoss)

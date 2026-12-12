@@ -162,6 +162,7 @@ func (u *UniverseType) UseGenesisDevice(player *Player, sector int, name string)
 	}
 	player.AdjustQuantity(GENESIS, -1)
 	_ = u.NewPlanet(player.Id, sector, name)
+	u.Report(Now().Unix(), "%s made a planet: %s", player.GetName(), name) // genesis, PLANET.PAS:239
 	u.MarkDirty()
 	return nil
 }

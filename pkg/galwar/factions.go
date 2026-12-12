@@ -117,10 +117,24 @@ func (u *UniverseType) updateFactionStates(activeCount, leaderValue int, quiet b
 }
 
 // runFactionAI is the nightly faction pass, called from RunDailyMaintenance.
+//
+// The paper gets the original's sections, in its order - "Moving the Cabal",
+// "Moving the Federation", "Moving the Renegades" (do_cabal, do_feds,
+// do_renegades) - for each faction active tonight. A faction that went to
+// sleep tonight gets its heading and the original's "All cabal are inactive"
+// line; one that stays asleep isn't mentioned.
 func (u *UniverseType) runFactionAI(now time.Time) {
 	activeCount, leaderValue, quiet := u.factionMetrics(now)
+	wasCabal := u.ConfigInt("cabal_active", 0) == 1
+	wasRen := u.ConfigInt("ren_active", 0) == 1
 	cabalActive, renActive := u.updateFactionStates(activeCount, leaderValue, quiet)
 	unix := now.Unix()
+	defer u.closeSection()
+	asleep := func(heading, line string) {
+		u.Headline(unix, heading)
+		u.Report(unix, "%s", line)
+		u.closeSection()
+	}
 	events := 0
 
 	// Stronghold fighter ceilings. The Renegade nest keeps the flat base
@@ -142,6 +156,7 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 	raids := u.ConfigInt("faction_raids_per_night", 1)
 
 	if cabalActive {
+		u.Headline(unix, "Moving the Cabal")
 		cabal := u.EnsureNPC("cabal")
 		targetVal := leaderValue * u.ConfigInt("cabal_scale_pct", 35) / 100
 		fortress := u.gateFactionPlanet(cabal, targetVal, cabalStrongholdName, cabalCap)
@@ -157,17 +172,30 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 		}
 		// plus a little mayhem against other worthy players
 		events += u.factionMayhem(cabal, fortress, now, raids, struck)
+		u.closeSection()
+	} else if wasCabal {
+		asleep("Moving the Cabal", "All cabal are inactive")
+	}
+
+	// Federation active military: erode the Cabal while it's loose. (It only
+	// touches the Cabal stronghold, so running it before the Renegades - the
+	// original's order - changes nothing else.)
+	if cabalActive || renActive {
+		u.Headline(unix, "Moving the Federation")
+		u.fedCounterCabal(unix)
+		u.closeSection()
+	} else if wasCabal || wasRen {
+		asleep("Moving the Federation", "All federation are inactive")
 	}
 
 	if renActive {
+		u.Headline(unix, "Moving the Renegades")
 		ren := u.EnsureNPC("renegades")
 		fortress := u.gateFactionPlanet(ren, u.ConfigInt("ren_target_value", 134000), renegadeNestName, strongholdCap)
 		events += u.factionMayhem(ren, fortress, now, raids, struck)
-	}
-
-	// Federation active military: erode the Cabal while it's loose
-	if cabalActive || renActive {
-		u.fedCounterCabal()
+		u.closeSection()
+	} else if wasRen {
+		asleep("Moving the Renegades", "All renegades are inactive")
 	}
 
 	if cabalActive || renActive {
@@ -207,6 +235,8 @@ func (u *UniverseType) gateFactionPlanet(faction *Player, targetValue int, name 
 				c.Prod = 1000
 			}
 		}
+		// the original's words for a gated planet, grammar and all (MAINT2.PAS:52)
+		u.Report(Now().Unix(), "%s gate in a planet from dimension Y!", faction.GetName())
 	}
 	fortress.AdjustQuantity(FIGHTERS, want)
 	u.MarkDirty()
@@ -343,6 +373,7 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 	killed := false
 	sector := target.Sector
 	if fleet > 0 {
+		u.Report(now, "%d %s fighters attacked %s!", fleet, factionTroops(faction), target.GetName())
 		aLoss, dLoss := attrition(fleet, target.GetQuantity(FIGHTERS))
 		fleet -= aLoss
 		target.AdjustQuantity(FIGHTERS, -dLoss)
@@ -423,14 +454,16 @@ func (u *UniverseType) raidForce(target *Player) int {
 
 // fedCounterCabal is the Federation's war on the Cabal: each active night it
 // erodes the Cabal stronghold, keeping it from snowballing.
-func (u *UniverseType) fedCounterCabal() {
+func (u *UniverseType) fedCounterCabal(now int64) {
 	cabal := u.EnsureNPC("cabal")
 	fortress := u.factionStronghold(cabal, cabalStrongholdName)
 	if fortress == nil {
 		return
 	}
 	if cf := fortress.GetQuantity(FIGHTERS); cf > 0 {
-		fortress.AdjustQuantity(FIGHTERS, -cf/4) // Feds shave ~25% nightly
+		// fed_attack_planet's line (MAINT2.PAS:571); the Feds shave ~25% nightly
+		u.Report(now, "The Federation attacked planet %s", fortress.Name)
+		fortress.AdjustQuantity(FIGHTERS, -cf/4)
 		u.MarkDirty()
 	}
 }
