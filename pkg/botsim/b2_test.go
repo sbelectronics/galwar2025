@@ -81,6 +81,61 @@ func TestPlanetBuilderPlantsWithDevice(t *testing.T) {
 	}
 }
 
+// A cloaked planet can hide from the bot's sector view. When its Genesis is
+// refused (the device is still aboard and no colony appeared), the bot must
+// not retry that sector - a refusal costs no turn, so it would loop.
+func TestPlanetBuilderLearnsHiddenPlanet(t *testing.T) {
+	p := NewPlanetBuilder("P", rand.New(rand.NewSource(1)))
+	v := baseView(30)
+	v.Self.Devices[galwar.GENESIS] = 1
+	v.Mem.Observe(SectorView{Sector: 30, Warps: []int{31}}, "self", 1, false)
+	v.Mem.MarkVisited(30)
+
+	if a := p.Plan(v); a.Kind != "genesis" {
+		t.Fatalf("first visit should try Genesis, got %+v", a)
+	}
+	// refused: same view again (device still aboard, no colony)
+	for i := 0; i < 5; i++ {
+		if a := p.Plan(v); a.Kind == "genesis" {
+			t.Fatalf("retry %d: bot retried Genesis in a sector that refused it", i)
+		}
+	}
+	// elsewhere it still plants
+	v2 := baseView(31)
+	v2.Self.Devices[galwar.GENESIS] = 1
+	if a := p.Plan(v2); a.Kind != "genesis" {
+		t.Errorf("a fresh sector should still get a Genesis attempt, got %+v", a)
+	}
+}
+
+// A successful Genesis must not mark the sector as occupied-by-a-stranger.
+func TestPlanetBuilderSuccessIsNotARefusal(t *testing.T) {
+	p := NewPlanetBuilder("P", rand.New(rand.NewSource(1)))
+	v := baseView(30)
+	v.Self.Devices[galwar.GENESIS] = 2 // a spare device stays aboard after success
+	if a := p.Plan(v); a.Kind != "genesis" {
+		t.Fatalf("should try Genesis, got %+v", a)
+	}
+	// success: one device is spent and the colony is ours
+	v.Self.Devices[galwar.GENESIS] = 1
+	v.OwnPlanets = []PlanetView{{Sector: 30, Name: "Home", Mine: true}}
+	p.Plan(v)
+	if p.occupied[30] {
+		t.Errorf("a successful Genesis was recorded as a refusal")
+	}
+}
+
+// Every colony name the bot can pick passes moderation (the filter rejects a
+// few numbers, such as a bare 80).
+func TestColonyNamesPassModeration(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	for i := 0; i < 5000; i++ {
+		if name := colonyName(rng); moderation.CheckPlanetName(name) != nil {
+			t.Fatalf("colonyName picked %q, which moderation refuses", name)
+		}
+	}
+}
+
 func TestPlanetBuilderBuysDeviceWhenFlush(t *testing.T) {
 	p := NewPlanetBuilder("P", rand.New(rand.NewSource(1)))
 	v := baseView(1) // at Sol (sector 1)

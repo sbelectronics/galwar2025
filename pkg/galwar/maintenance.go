@@ -260,8 +260,9 @@ const cloakUnits = 3000
 // growPlanetCloaks is the cloak half of increase_planets (MAINT1.PAS:201-213):
 // after the day's compounding, a planet turns out one cloaking device per
 // cloakUnits of its production index, up to maxCloaks. The rate is kept in the
-// cloak row's Prod so the planet report shows it. A planet already over the
-// limit (the limit was lowered) is not trimmed; it just stops gaining.
+// cloak row's Prod so the planet report shows it. A planet over the limit (the
+// limit was lowered) is trimmed to it, as the original trimmed both cloaks and
+// mines (MAINT1.PAS:210-213, 218).
 func growPlanetCloaks(p *Planet, maxCloaks int) {
 	ore, org, eqp := p.GetCommodity(ORE), p.GetCommodity(ORGANICS), p.GetCommodity(EQUIPMENT)
 	if ore == nil || org == nil || eqp == nil {
@@ -277,7 +278,5 @@ func growPlanetCloaks(p *Planet, maxCloaks int) {
 		p.Inventory = append(p.Inventory, cloaks)
 	}
 	cloaks.Prod = rate
-	if cloaks.Quantity < maxCloaks {
-		cloaks.Quantity = min(cloaks.Quantity+rate, maxCloaks)
-	}
+	cloaks.Quantity = max(min(cloaks.Quantity+rate, maxCloaks), 0)
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/sbelectronics/galwar/pkg/galwar"
+	"github.com/sbelectronics/galwar/pkg/moderation"
 )
 
 // planetNames are clean, moderation-passing names for a bot's colony.
@@ -29,6 +30,18 @@ type PlanetBuilder struct {
 	// sectors (as a player would) rather than retrying them
 	genesisAt int          // sector of the last Genesis attempt, 0 if none pending
 	occupied  map[int]bool // sectors where Genesis was refused
+}
+
+// colonyName picks "<name> <n>" for a new colony, re-rolling any the
+// moderation filter would refuse (it rejects some numbers, such as 69 and 88,
+// and a refused Genesis wastes the bot's visit).
+func colonyName(rng *rand.Rand) string {
+	for {
+		name := fmt.Sprintf("%s %d", planetNames[rng.Intn(len(planetNames))], 1+rng.Intn(99))
+		if moderation.CheckPlanetName(name) == nil {
+			return name
+		}
+	}
 }
 
 // NewPlanetBuilder builds a PlanetBuilder brain.
@@ -64,7 +77,7 @@ func (p *PlanetBuilder) Plan(v *View) Action {
 	// 1. found a colony where it stands, if it can
 	if haveDevice && !ownPlanet && p.plantableHere(v) {
 		p.genesisAt = v.Self.Sector
-		name := fmt.Sprintf("%s %d", planetNames[p.rng.Intn(len(planetNames))], 1+p.rng.Intn(99))
+		name := colonyName(p.rng)
 		return act("genesis", "j", name).withDetail(map[string]any{"sector": v.Self.Sector, "name": name})
 	}
 

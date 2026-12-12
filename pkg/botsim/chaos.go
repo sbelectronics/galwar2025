@@ -3,6 +3,9 @@ package botsim
 import (
 	"math/rand"
 	"strconv"
+	"strings"
+
+	"github.com/sbelectronics/galwar/pkg/consoleui"
 )
 
 // chaosCommands is the weighted command table the fuzzer pokes, biased toward
@@ -41,9 +44,20 @@ func (c *ChaosMonkey) Plan(v *View) Action {
 	return act("chaos", chaosCommands[c.rng.Intn(len(chaosCommands))])
 }
 
+// planetMenuKeys are the landed-planet menu's commands, weighted toward the
+// transfer dialogs, with "l" (leave) common enough that the fuzzer always gets
+// back out: the planet menu ignores "q" and only "l" exits it.
+var planetMenuKeys = []string{
+	"f", "m", "m", "z", "z", "z", "n", "1", "2", "3", "t", "v", "?", "b",
+	"l", "l", "l", "l",
+}
+
 // fillPrompt answers an arbitrary prompt with a plausible-but-edgy token,
 // biased toward exit tokens so dialogs terminate rather than trap the fuzzer.
 func (c *ChaosMonkey) fillPrompt(rng *rand.Rand, tail string) string {
+	if strings.HasSuffix(strings.TrimSpace(consoleui.StripANSI(tail)), "Planet Command (?=Help) ?") {
+		return planetMenuKeys[rng.Intn(len(planetMenuKeys))]
+	}
 	switch n := rng.Intn(100); {
 	case n < 25:
 		return "q" // cancel a prompt / quit a menu

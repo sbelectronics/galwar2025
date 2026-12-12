@@ -977,11 +977,7 @@ func (c *ConsoleUI) PlanetReport(planet *galwar.Planet) {
 		c.printf(" =====     ======    =======  ========%s\n", White)
 
 		for _, cm := range planet.Inventory {
-			name := cm.Name
-			if def := galwar.FindCommodityDef(name); def != nil && len(name) > 10 {
-				name = def.ShortName // "Cloaking Device" overflows the column
-			}
-			c.printf("%-10s %6d %10d %9d\n", name, cm.Prod, cm.Quantity, c.Player.GetQuantity(cm.Name))
+			c.printf("%-10s %6d %10d %9d\n", planetItemLabel(cm.Name), cm.Prod, cm.Quantity, c.Player.GetQuantity(cm.Name))
 		}
 		if chance := planet.CloakChance(); chance > 0 {
 			c.printf("%sCloaked: hidden from other traders %d%% of the time.%s\n", Green, chance, Reset)
@@ -1032,14 +1028,20 @@ func (c *ConsoleUI) ExecutePlanetPutCargo() {
 	}
 }
 
+// ExecutePlanetTransfer is the planet menu's [F]/[M]/[Z] "how many to leave on
+// the planet" dialog: the planet's stock and the ship's are pooled, and the
+// answer is what stays on the planet. A bare Enter keeps the planet as it is.
+// (Deviation, deliberate: the original read Enter as 0, so one stray keystroke
+// stripped the planet's whole garrison onto the ship.)
 func (c *ConsoleUI) ExecutePlanetTransfer(commodityName string) {
-	var total int
+	var total, onPlanet int
 	err := c.Universe.DoErr(func() error {
 		planet, err := c.Universe.Planets.GetPlanet(c.Player, c.Player.Sector, galwar.MUST_EXIST)
 		if err != nil {
 			return err
 		}
-		total = c.Player.GetQuantity(commodityName) + planet.GetQuantity(commodityName)
+		onPlanet = planet.GetQuantity(commodityName)
+		total = c.Player.GetQuantity(commodityName) + onPlanet
 		return nil
 	})
 	if err != nil {
@@ -1047,17 +1049,45 @@ func (c *ConsoleUI) ExecutePlanetTransfer(commodityName string) {
 		return
 	}
 
-	amount, ok := c.PromptIntDefault(fmt.Sprintf("You have %d %s available, how many to leave on planet? ", total, commodityName), 0)
-	if !ok {
+	what := transferLabel(commodityName)
+	amount, ok := c.PromptIntDefault(fmt.Sprintf("You have %d %s available (%d on the planet), how many to leave on planet [%d] ? ",
+		total, what, onPlanet, onPlanet), onPlanet)
+	if !ok || amount == onPlanet {
 		return
 	}
 
+	var nowPlanet, nowShip int
 	err = c.Universe.DoErr(func() error {
-		return c.Universe.TransferSet(c.Player, c.Player.Sector, commodityName, amount)
+		if err := c.Universe.TransferSet(c.Player, c.Player.Sector, commodityName, amount); err != nil {
+			return err
+		}
+		nowShip = c.Player.GetQuantity(commodityName)
+		nowPlanet = amount // read back, not derived: the pooled total may have moved while the prompt was up
+		return nil
 	})
 	if err != nil {
 		c.PrintError(err)
+		return
 	}
+	c.printf("%d %s on the planet, %d aboard your ship.\n", nowPlanet, what, nowShip)
+}
+
+// transferLabel is the plural, lower-case name the transfer dialog uses
+// ("fighters", "mines", "cloaking devices"), as the original's prompts did.
+func transferLabel(name string) string {
+	if name == galwar.CLOAK {
+		return "cloaking devices"
+	}
+	return strings.ToLower(name)
+}
+
+// planetItemLabel fits a commodity name to the planet reports' 10-character
+// item column ("Cloaking Device" becomes "Cloak").
+func planetItemLabel(name string) string {
+	if def := galwar.FindCommodityDef(name); def != nil && len(name) > 10 {
+		return def.ShortName
+	}
+	return name
 }
 
 // ExecutePlanetCloakTransfer is the cloak half of the original's [Z]
@@ -1295,7 +1325,10 @@ func (c *ConsoleUI) ShowPlanetaryStatus() {
 			c.printf("\n%s%s (sector %d):%s\n", Yellow, pl.GetName(), pl.Sector, Reset)
 			c.printf("%s  Item        Prod     # units%s\n", Green, White)
 			for _, cm := range pl.Inventory {
-				c.printf("  %-10s %6d %10d\n", cm.Name, cm.Prod, cm.Quantity)
+				c.printf("  %-10s %6d %10d\n", planetItemLabel(cm.Name), cm.Prod, cm.Quantity)
+			}
+			if chance := pl.CloakChance(); chance > 0 {
+				c.printf("  %sCloaked %d%%%s\n", Green, chance, White)
 			}
 		}
 		c.printf("%s", Reset)

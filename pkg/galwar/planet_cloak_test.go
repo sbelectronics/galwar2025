@@ -35,10 +35,15 @@ func TestPlanetCloakProduction(t *testing.T) {
 		t.Errorf("cloaks %d; want capped at 30", got)
 	}
 
-	// a planet over a lowered limit keeps its cloaks but gains none
+	// a lowered limit trims the planet that night, as the original did
 	growPlanetCloaks(planet, 10)
-	if got := planet.GetQuantity(CLOAK); got != 30 {
-		t.Errorf("lowering the limit trimmed cloaks to %d", got)
+	if got := planet.GetQuantity(CLOAK); got != 10 {
+		t.Errorf("after lowering the limit to 10: %d cloaks; want trimmed to 10", got)
+	}
+	// a limit of 0 turns planetary cloaks off
+	growPlanetCloaks(planet, 0)
+	if got := planet.GetQuantity(CLOAK); got != 0 {
+		t.Errorf("limit 0 left %d cloaks", got)
 	}
 
 	// the nightly maintenance pass runs it

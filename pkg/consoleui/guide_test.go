@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/sbelectronics/galwar/pkg/galwar"
 )
 
 // guideText is the whole guide concatenated, for content assertions.
@@ -117,6 +119,39 @@ func TestGuidePricesAccurate(t *testing.T) {
 	for _, n := range []string{"35,000", "25 cargo holds", "200 fighters", "250"} {
 		if !strings.Contains(text, n) {
 			t.Errorf("guide is missing the starting-kit figure %q", n)
+		}
+	}
+}
+
+// The planet limits the guide quotes are the engine's: the mine and cloak
+// limits (config defaults), 10% hiding per cloak, the 95% ceiling, and the
+// cloak commands it points players to.
+func TestGuidePlanetLimitsAccurate(t *testing.T) {
+	text := strings.Join(strings.Fields(guideText()), " ") // phrases may wrap
+	u := galwar.NewUniverse()
+	u.SeedDefaultConfig()
+	mines := u.ConfigInt("planet_max_mines", -1)
+	cloaks := u.ConfigInt("planet_max_cloaks", -1)
+	if mines != 1000 || cloaks != 30 {
+		t.Fatalf("defaults changed (mines %d, cloaks %d): update the guide and this test", mines, cloaks)
+	}
+	for _, want := range []string{
+		"up to 1,000 mines on a planet",
+		"10% of the time, up to 95% with ten",
+		"a planet holds at most 30",
+		"the Z command",
+		"see cloaked planets",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("guide is missing %q", want)
+		}
+	}
+	// and the engine agrees with the 10%/95% the guide promises
+	_, pl := colony(t, displayUniverse(t), "Guide", "g@x.com")
+	for n, want := range map[int]int{1: 10, 9: 90, 10: 95, 30: 95} {
+		pl.SetQuantity(galwar.CLOAK, n)
+		if got := pl.CloakChance(); got != want {
+			t.Errorf("%d cloaks hide %d%%; the guide implies %d%%", n, got, want)
 		}
 	}
 }

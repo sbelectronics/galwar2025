@@ -8,6 +8,38 @@ import (
 	"github.com/sbelectronics/galwar/pkg/galwar"
 )
 
+// The planet menu ignores "q" and only "l" leaves it, so the fuzzer must speak
+// its language there - or a chaos bot that lands on its own planet never gets
+// back out. It must also reach the transfer dialogs.
+func TestChaosMonkeyWorksThePlanetMenu(t *testing.T) {
+	c := NewChaosMonkey("C", rand.New(rand.NewSource(1)))
+	rng := rand.New(rand.NewSource(2))
+	tail := "\x1b[1;33mPlanet report...\x1b[0m\nPlanet Command (?=Help) ? "
+	seen := map[string]int{}
+	for i := 0; i < 2000; i++ {
+		seen[c.fillPrompt(rng, tail)]++
+	}
+	for _, key := range []string{"l", "m", "z", "n", "f"} {
+		if seen[key] == 0 {
+			t.Errorf("fuzzer never answered the planet menu with %q (got %v)", key, seen)
+		}
+	}
+	for tok := range seen {
+		if !strings.Contains(strings.Join(planetMenuKeys, ","), tok) {
+			t.Errorf("fuzzer answered the planet menu with a non-menu token %q", tok)
+		}
+	}
+	// any other prompt (here a transfer dialog) still gets the generic edgy
+	// answers - cancels, bare Enters, numbers - not menu keys
+	generic := map[string]bool{}
+	for i := 0; i < 500; i++ {
+		generic[c.fillPrompt(rng, "how many to leave on planet [5] ? ")] = true
+	}
+	if !generic["q"] || !generic[""] || len(generic) < 20 {
+		t.Errorf("a transfer prompt got a narrow answer set: %d distinct", len(generic))
+	}
+}
+
 func TestExplorerPeddlesAtPort(t *testing.T) {
 	e := NewExplorer("E", rand.New(rand.NewSource(1)))
 	v := baseView(30)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/sbelectronics/galwar/pkg/galwar"
+	"github.com/sbelectronics/galwar/pkg/moderation"
 )
 
 // sweepInvariants asserts global truths over the whole universe after each
@@ -42,6 +43,11 @@ func (s *sim) sweepInvariants(day int) {
 				report("player %s in invalid sector %d", p.GetName(), p.Sector)
 			}
 		}
+		// the sweep runs after maintenance, which trims planets to their
+		// mine and cloak limits, so any excess here is a leak
+		maxMines := s.u.ConfigInt("planet_max_mines", 1000)
+		maxCloaks := s.u.ConfigInt("planet_max_cloaks", 30)
+		planetAt := map[int]string{}
 		for _, pl := range s.u.Planets.Planets {
 			if !known[pl.Owner] {
 				report("planet %s owned by unknown player %q", pl.GetName(), pl.Owner)
@@ -49,8 +55,31 @@ func (s *sim) sweepInvariants(day int) {
 			if pl.Sector < 1 || pl.Sector > maxSec {
 				report("planet %s in invalid sector %d", pl.GetName(), pl.Sector)
 			}
-			if pl.GetQuantity(galwar.FIGHTERS) < 0 || pl.GetQuantity(galwar.MINES) < 0 {
-				report("planet %s has negative defenders", pl.GetName())
+			if other, dup := planetAt[pl.Sector]; dup {
+				report("planets %s and %s share sector %d", other, pl.GetName(), pl.Sector)
+			}
+			planetAt[pl.Sector] = pl.GetName()
+			rows := map[string]bool{}
+			for _, cm := range pl.Inventory {
+				if cm.Quantity < 0 || cm.Prod < 0 {
+					report("planet %s has negative %s (%d, prod %d)", pl.GetName(), cm.Name, cm.Quantity, cm.Prod)
+				}
+				if rows[cm.Name] {
+					report("planet %s has two %s rows", pl.GetName(), cm.Name)
+				}
+				rows[cm.Name] = true
+			}
+			if m := pl.GetQuantity(galwar.MINES); m > maxMines {
+				report("planet %s holds %d mines (limit %d)", pl.GetName(), m, maxMines)
+			}
+			if c := pl.GetQuantity(galwar.CLOAK); c > maxCloaks {
+				report("planet %s holds %d cloaks (limit %d)", pl.GetName(), c, maxCloaks)
+			}
+			if c := pl.CloakChance(); c < 0 || c > 95 {
+				report("planet %s has cloak chance %d%%", pl.GetName(), c)
+			}
+			if moderation.CheckPlanetName(pl.GetName()) != nil {
+				report("planet in sector %d has an invalid name %q", pl.Sector, pl.GetName())
 			}
 		}
 		for _, bg := range s.u.Battlegroups.Battlegroups {
