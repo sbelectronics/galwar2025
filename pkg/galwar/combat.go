@@ -428,6 +428,9 @@ func (u *UniverseType) battleSector(sender *Player, sec int, fleet *int, now int
 		note(fmt.Sprintf("Sector %d - Port: %s", sec, obj.GetName()))
 	}
 	for _, obj := range u.GetObjectsInSector(sec, TYPE_PLANET) {
+		if pl, ok := obj.(*Planet); ok && pl.hiddenFrom(sender) {
+			continue // a cloaked planet slips past the recon (battle_sector, TWARS.PAS:963-981)
+		}
 		note(fmt.Sprintf("Sector %d - Planet: %s", sec, obj.GetName()))
 	}
 

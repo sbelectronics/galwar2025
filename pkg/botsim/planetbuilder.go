@@ -23,12 +23,19 @@ type PlanetBuilder struct {
 	planetFighters  int // target garrison to leave on the colony
 	feedEvery       int // trips between colony feedings
 	lastFed         int // trips value at the last feeding
+
+	// a cloaked planet can hide from the sector display, so a Genesis attempt
+	// can be refused with "already a planet here"; the bot remembers such
+	// sectors (as a player would) rather than retrying them
+	genesisAt int          // sector of the last Genesis attempt, 0 if none pending
+	occupied  map[int]bool // sectors where Genesis was refused
 }
 
 // NewPlanetBuilder builds a PlanetBuilder brain.
 func NewPlanetBuilder(name string, rng *rand.Rand) *PlanetBuilder {
 	t := NewTrader(name, "planet", rng)
-	return &PlanetBuilder{Trader: t, minTradeReserve: 8000, planetFighters: 300, feedEvery: 4}
+	return &PlanetBuilder{Trader: t, minTradeReserve: 8000, planetFighters: 300, feedEvery: 4,
+		occupied: map[int]bool{}}
 }
 
 // Plan layers the planet program on top of trading: found a colony when it has
@@ -45,8 +52,18 @@ func (p *PlanetBuilder) Plan(v *View) Action {
 	haveDevice := v.Self.Devices[galwar.GENESIS] > 0
 	ownPlanet := len(v.OwnPlanets) > 0
 
+	// the last Genesis attempt failed if the device is still aboard and no
+	// colony appeared: a cloaked planet was there all along
+	if p.genesisAt != 0 {
+		if haveDevice && !ownPlanet {
+			p.occupied[p.genesisAt] = true
+		}
+		p.genesisAt = 0
+	}
+
 	// 1. found a colony where it stands, if it can
 	if haveDevice && !ownPlanet && p.plantableHere(v) {
+		p.genesisAt = v.Self.Sector
 		name := fmt.Sprintf("%s %d", planetNames[p.rng.Intn(len(planetNames))], 1+p.rng.Intn(99))
 		return act("genesis", "j", name).withDetail(map[string]any{"sector": v.Self.Sector, "name": name})
 	}
@@ -81,9 +98,10 @@ func (p *PlanetBuilder) Plan(v *View) Action {
 }
 
 // plantableHere reports whether the current sector can take a new colony:
-// outside fed space and with no planet already present.
+// outside fed space, with no planet in view, and not a sector where Genesis
+// was already refused (a cloaked planet hides from the display).
 func (p *PlanetBuilder) plantableHere(v *View) bool {
-	if v.Self.Sector <= 10 {
+	if v.Self.Sector <= 10 || p.occupied[v.Self.Sector] {
 		return false
 	}
 	return len(v.Here.Planets) == 0

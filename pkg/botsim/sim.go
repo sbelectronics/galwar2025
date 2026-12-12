@@ -140,6 +140,9 @@ var expectedErr = map[galwar.GameErrorCode]bool{
 	galwar.ErrNotEnoughHolds:    true,
 	galwar.ErrNoTurns:           true,
 	galwar.ErrDead:              true,
+	// Genesis into a sector whose cloaked planet the bot couldn't see; the
+	// PlanetBuilder learns the sector and moves on, as a player would
+	galwar.ErrAlreadyExists: true,
 }
 
 // onEngineError classifies an engine error the bot's session hit. Expected ones

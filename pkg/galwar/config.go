@@ -54,6 +54,7 @@ func (u *UniverseType) SeedDefaultConfig() {
 		"turns_per_day":         "250",
 		"turn_buy_limit":        "100", // turns one trader may buy at Sol per day; 0 = no limit
 		"planet_max_mines":      "1000",
+		"planet_max_cloaks":     "30", // each planetary cloak hides the planet 10% of the time, to 95%
 		"planet_max_prod":       "20000",
 		"cost_of_repair":        "250",
 		"max_holds":             "16384",

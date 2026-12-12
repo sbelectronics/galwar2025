@@ -58,7 +58,7 @@ var TradeGoods = []CommodityDefinition{
 	{Commodity: Commodity{Name: PULSAR, SellPrice: 215000, Sell: true}, ShortName: "Pulsar", Holds: 0, SellAtSol: true},
 	{Commodity: Commodity{Name: EMWARP, SellPrice: 27000, Sell: true}, ShortName: "EmWarp", Holds: 0, SellAtSol: true},
 	{Commodity: Commodity{Name: TURNS, SellPrice: 1500, Sell: true}, ShortName: "Turns", Holds: 0, Starting: 250, SellAtSol: true},
-	{Commodity: Commodity{Name: CLOAK, SellPrice: 18000, Sell: true}, ShortName: "Cloak", Holds: 0, SellAtDevices: true},
+	{Commodity: Commodity{Name: CLOAK, SellPrice: 18000, Sell: true}, ShortName: "Cloak", Holds: 0, SellAtDevices: true, OnPlanet: true},
 	{Commodity: Commodity{Name: ANTICLOAK, SellPrice: 22000, Sell: true}, ShortName: "Anticloak", Holds: 0, SellAtDevices: true},
 	{Commodity: Commodity{Name: PULSARTUBE, SellPrice: 350000, Sell: true}, ShortName: "PulsarTube", Holds: 0, SellAtDevices: true},
 	{Commodity: Commodity{Name: FUSIONCELL, SellPrice: 45000, Sell: true}, ShortName: "Fusion", Holds: 0, SellAtDevices: true},

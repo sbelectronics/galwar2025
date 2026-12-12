@@ -126,10 +126,12 @@ func (u *UniverseType) RunDailyMaintenance(now time.Time) bool {
 	// producing at their frozen rate but stop compounding (Tier-1 dormancy)
 	maxMines := u.ConfigInt("planet_max_mines", 1000)
 	maxProd := u.ConfigInt("planet_max_prod", 20000)
+	maxCloaks := u.ConfigInt("planet_max_cloaks", 30)
 	for _, p := range u.Planets.Planets {
 		owner := u.Players.GetById(p.Owner)
 		frozen := owner != nil && u.IsDormant(owner, now)
 		growPlanet(p, maxMines, maxProd, frozen)
+		growPlanetCloaks(p, maxCloaks)
 	}
 
 	// Tier-2 dormancy: forfeit the assets of the long-absent and reset them
@@ -236,11 +238,46 @@ func growPlanet(p *Planet, maxMines, maxProd int, frozen bool) {
 // setWeaponProd derives fighter and mine production from the commodity rates:
 // t = ore/4 + org/2 + eqp; fighters = t/5, mines = t/1000 (MAINT1.PAS:201-207).
 func setWeaponProd(fighters, mines, ore, org, eqp *Commodity) {
-	t := int(math.Round(float64(ore.Prod)/4 + float64(org.Prod)/2 + float64(eqp.Prod)))
+	t := productionIndex(ore, org, eqp)
 	if fighters != nil {
 		fighters.Prod = t / 5
 	}
 	if mines != nil {
 		mines.Prod = t / 1000
+	}
+}
+
+// productionIndex is the original's weighted commodity index
+// t = ore/4 + org/2 + eqp (oreprodconst/orgprodconst/eqpprodconst).
+func productionIndex(ore, org, eqp *Commodity) int {
+	return int(math.Round(float64(ore.Prod)/4 + float64(org.Prod)/2 + float64(eqp.Prod)))
+}
+
+// cloakUnits is the production index per cloaking device a planet makes each
+// night (the original's cloakunits, GLOBALS.PAS:269).
+const cloakUnits = 3000
+
+// growPlanetCloaks is the cloak half of increase_planets (MAINT1.PAS:201-213):
+// after the day's compounding, a planet turns out one cloaking device per
+// cloakUnits of its production index, up to maxCloaks. The rate is kept in the
+// cloak row's Prod so the planet report shows it. A planet already over the
+// limit (the limit was lowered) is not trimmed; it just stops gaining.
+func growPlanetCloaks(p *Planet, maxCloaks int) {
+	ore, org, eqp := p.GetCommodity(ORE), p.GetCommodity(ORGANICS), p.GetCommodity(EQUIPMENT)
+	if ore == nil || org == nil || eqp == nil {
+		return
+	}
+	rate := productionIndex(ore, org, eqp) / cloakUnits
+	cloaks := p.GetCommodity(CLOAK)
+	if cloaks == nil {
+		if rate == 0 {
+			return // nothing to record; planets from before planetary cloaks gain the row when they first produce
+		}
+		cloaks = &Commodity{Name: CLOAK}
+		p.Inventory = append(p.Inventory, cloaks)
+	}
+	cloaks.Prod = rate
+	if cloaks.Quantity < maxCloaks {
+		cloaks.Quantity = min(cloaks.Quantity+rate, maxCloaks)
 	}
 }

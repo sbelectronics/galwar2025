@@ -45,6 +45,7 @@ func (u *UniverseType) PlayerValue(p *Player) int {
 		}
 		value += planet.GetQuantity(FIGHTERS) * costFighter
 		value += planet.GetQuantity(MINES) * costMine
+		value += planet.GetQuantity(CLOAK) * u.ConfigInt("cost_of_cloak", 18000) // playerval counted planetary cloaks (TWLIB1.PAS:1183)
 		value += cargoValue(planet)
 		value += 50000 // a base worth for holding the planet at all
 	}

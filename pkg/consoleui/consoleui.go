@@ -977,7 +977,14 @@ func (c *ConsoleUI) PlanetReport(planet *galwar.Planet) {
 		c.printf(" =====     ======    =======  ========%s\n", White)
 
 		for _, cm := range planet.Inventory {
-			c.printf("%-10s %6d %10d %9d\n", cm.Name, cm.Prod, cm.Quantity, c.Player.GetQuantity(cm.Name))
+			name := cm.Name
+			if def := galwar.FindCommodityDef(name); def != nil && len(name) > 10 {
+				name = def.ShortName // "Cloaking Device" overflows the column
+			}
+			c.printf("%-10s %6d %10d %9d\n", name, cm.Prod, cm.Quantity, c.Player.GetQuantity(cm.Name))
+		}
+		if chance := planet.CloakChance(); chance > 0 {
+			c.printf("%sCloaked: hidden from other traders %d%% of the time.%s\n", Green, chance, Reset)
 		}
 		c.printf("%s", Reset)
 	})
@@ -1053,6 +1060,30 @@ func (c *ConsoleUI) ExecutePlanetTransfer(commodityName string) {
 	}
 }
 
+// ExecutePlanetCloakTransfer is the cloak half of the original's [Z]
+// Stun/Cloak transfer (StunCloakTransfer, PLANET.PAS:440-618), with the
+// fighter/mine transfers' "how many to leave on the planet" prompt in place of
+// the original's one-device-at-a-time moves. Your ship's own cloak works while
+// you carry at least one, so giving up the last one is called out.
+func (c *ConsoleUI) ExecutePlanetCloakTransfer() {
+	var before, after, chance int
+	c.Universe.Do(func() { before = c.Player.GetQuantity(galwar.CLOAK) })
+	c.ExecutePlanetTransfer(galwar.CLOAK)
+	c.Universe.Do(func() {
+		after = c.Player.GetQuantity(galwar.CLOAK)
+		if pl, err := c.Universe.Planets.GetPlanet(c.Player, c.Player.Sector, galwar.MUST_EXIST); err == nil {
+			chance = pl.CloakChance()
+		}
+	})
+	if before == after {
+		return
+	}
+	c.printf("The planet's cloak now hides it %d%% of the time.\n", chance)
+	if before > 0 && after == 0 {
+		c.printf("%sYour ship is no longer cloaked.%s\n", Yellow, Reset)
+	}
+}
+
 func (c *ConsoleUI) ExecuteRenamePlanet() {
 	name := c.PromptString("Enter new name of planet: ")
 	if c.Terminated || strings.TrimSpace(name) == "" {
@@ -1073,7 +1104,7 @@ func (c *ConsoleUI) ExecuteRenamePlanet() {
 func (c *ConsoleUI) ExecuteInvade() {
 	var have int
 	var planetName, ownerName string
-	var scanned bool
+	var scanned, jammed bool
 	var garrison, mines int
 	c.Universe.Do(func() {
 		have = c.Player.GetQuantity(galwar.FIGHTERS)
@@ -1082,14 +1113,16 @@ func (c *ConsoleUI) ExecuteInvade() {
 			if pl, ok := obj.(*galwar.Planet); ok {
 				planetName = pl.GetName()
 				ownerName = pl.GetOwnerPlayer().GetName()
-				garrison = pl.GetQuantity(galwar.FIGHTERS)
-				mines = pl.GetQuantity(galwar.MINES)
+				garrison, mines, jammed = pl.ScanDefenses()
 			}
 		}
 	})
 	c.printf("%s%s is held by %s.%s\n", LightRed, planetName, ownerName, Reset)
 	// a Planetary Scanner reveals the defenses before you commit
 	if scanned {
+		if jammed {
+			c.printf("%sPlanetary cloaking is interfering with your scanner.%s\n", LightGreen, Reset)
+		}
 		c.printf("%sPlanetary Scanner: %d defending fighters, %d planetary mines.%s\n", LightCyan, garrison, mines, Reset)
 	}
 	if !c.PromptBool("Invade it (Y/N)[N] ? ") {
@@ -1164,6 +1197,8 @@ func (c *ConsoleUI) ExecuteLand() {
 			c.ExecutePlanetTransfer(galwar.MINES)
 		case "n":
 			c.ExecuteRenamePlanet()
+		case "z":
+			c.ExecutePlanetCloakTransfer()
 		case "1":
 			c.ExecutePlanetTakeCargo(galwar.ORE)
 		case "2":
@@ -1182,6 +1217,7 @@ func (c *ConsoleUI) ExecuteLand() {
 			c.printf("[F] Fighter transfer\n")
 			c.printf("[M] Mine transfer\n")
 			c.printf("[N] Rename planet\n")
+			c.printf("[Z] Cloak transfer\n")
 			c.printf("[1] Take Ore\n")
 			c.printf("[2] Take Organics\n")
 			c.printf("[3] Take Equipment\n")

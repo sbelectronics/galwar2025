@@ -168,7 +168,7 @@ transfer cargo and fighters on, garrison it with fighters against invaders, or
 rename it. A planet grows its own minefield too, given time - production turns
 out mines along with everything else - so a mature world defends itself twice
 over. You can add mines of your own or carry the planet's off with the M
-command, up to 1,000 mines on a planet.
+command, up to 1,000 mines on a planet, and cloak it with the Z command.
 
 Someone else's planet is a target. Land on it and you invade instead: your
 fighters fight the garrison, then the planet's mines go off in your face. Break
@@ -196,10 +196,16 @@ through death untouched.`},
 
 	{"Devices", `
 The Amazing Devices port sells gear beyond Sol's stockpile weapons. Owning one
-of a device is enough - a second copy does nothing.
+of a device is enough - a second copy does nothing (except cloaks; see below).
 
-  Cloaking Device (18,000) - hides your ship from other traders.
-  Anti-Cloaking Device (22,000) - lets you see (and attack) cloaked ships.
+  Cloaking Device (18,000) - hides your ship from other traders. Leave cloaks
+    on a planet (the Z command when landed) and each one hides the planet from
+    other traders' sector displays 10% of the time, up to 95% with ten; a
+    planet holds at most 30. Mature planets also build their own. A hidden
+    planet can still be invaded by anyone who knows where it is, and cloaks
+    blur a Planetary Scanner's reading.
+  Anti-Cloaking Device (22,000) - lets you see (and attack) cloaked ships, and
+    see cloaked planets.
   Pulsar Tube (350,000) - launch pulsar bombs at any planet in your sector
     from orbit, owned by you or not. The [B] Use Device command.
   Fusion Cell (45,000) - banks your unused turns overnight (up to a full day's

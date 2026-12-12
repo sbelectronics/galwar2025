@@ -2,6 +2,8 @@ package galwar
 
 import (
 	"fmt"
+	"math"
+	"math/rand"
 	"strings"
 
 	"github.com/sbelectronics/galwar/pkg/moderation"
@@ -61,7 +63,33 @@ func (p *Planet) GetName() string {
 }
 
 func (p *Planet) GetNameExtra() string {
+	if chance := p.CloakChance(); chance > 0 {
+		return fmt.Sprintf("Owned by %s (Cloaked %d%%)", p.GetOwnerPlayer().GetName(), chance)
+	}
 	return fmt.Sprintf("Owned by %s", p.GetOwnerPlayer().GetName())
+}
+
+// CloakChance is the percent chance the planet's cloaking devices hide it:
+// 10% per device, at most 95% (the original's pchance, TWLIB1.PAS:964-965).
+func (p *Planet) CloakChance() int {
+	return min(p.GetQuantity(CLOAK)*10, 95)
+}
+
+// hiddenFrom rolls the planet's cloak against one look by viewer (nil = an
+// observer with no anti-cloak). The owner always sees their planet, and an
+// Anti-Cloaking Device sees through planetary cloaks entirely (TWLIB1.PAS:966).
+// Each look rolls afresh, as in the original: a 70% cloaked planet shows up on
+// roughly three displays in ten.
+//
+// Fix, deliberate: the original's test random(100)>pchance also hid an
+// uncloaked planet on 1 display in 100 (and every cloaked one 1 point more
+// often than its stated chance); here the chance is exact.
+func (p *Planet) hiddenFrom(viewer *Player) bool {
+	if viewer != nil && (viewer.Id == p.Owner || viewer.HasAntiCloak()) {
+		return false
+	}
+	chance := p.CloakChance()
+	return chance > 0 && rand.Intn(100) < chance
 }
 
 func (p *Planet) GetType() string {
@@ -138,6 +166,28 @@ func (u *UniverseType) UseGenesisDevice(player *Player, sector int, name string)
 	return nil
 }
 
+// ScanDefenses is a Planetary Scanner reading of a planet's garrison and
+// mines. Planetary cloaks jam it: each adds 5 to the error spread, so a
+// reading can be off by up to 2.5% per cloak either way (the original's
+// pp:=pp+cloaks*5 then pm2, PLANET.PAS:673-678). Our scanner is otherwise
+// exact - the original's base 15% spread was never ported - so an uncloaked
+// planet still reads true. jammed reports whether cloaks interfered.
+func (p *Planet) ScanDefenses() (fighters, mines int, jammed bool) {
+	spread := p.GetQuantity(CLOAK) * 5
+	return scanJitter(p.GetQuantity(FIGHTERS), spread), scanJitter(p.GetQuantity(MINES), spread), spread > 0
+}
+
+// scanJitter is the original's pm2: v scaled by a random factor within
+// +/- spread/2 percent, spread capped at 200 (TWLIB1.PAS:1731-1736).
+func scanJitter(v, spread int) int {
+	if spread <= 0 {
+		return v
+	}
+	spread = min(spread, 200)
+	pct := float64(100) + float64(spread)/2 - float64(rand.Intn(spread))
+	return int(math.Round(float64(v) * pct / 100))
+}
+
 // checkPlanetName trims and vets a name for a player's planet: the
 // moderation filter, plus the faction strongholds' names, which the nightly
 // faction pass uses to find its fortresses.
@@ -169,10 +219,23 @@ func (u *UniverseType) RenamePlanet(player *Player, sector int, name string) err
 	return nil
 }
 
+// planetHoldLimit is the most of a commodity a player may leave on a planet:
+// mines (ginfo.maxmines, PLANET.PAS:893) and cloaking devices
+// (ginfo.maxcloaks, PLANET.PAS:466). ok is false for unlimited commodities.
+func planetHoldLimit(u *UniverseType, commodityName string) (limit int, what string, ok bool) {
+	switch commodityName {
+	case MINES:
+		return u.ConfigInt("planet_max_mines", 1000), "mines", true
+	case CLOAK:
+		return u.ConfigInt("planet_max_cloaks", 30), "cloaking devices", true
+	}
+	return 0, "", false
+}
+
 // TransferSet sets the planet-side quantity of a commodity, moving the
-// difference to or from the player. Mines are limited to planet_max_mines
-// on the planet (the original's ginfo.maxmines, PLANET.PAS:893); a planet
-// already over the limit may keep what it has but not gain more.
+// difference to or from the player. Mines and cloaking devices are limited
+// on the planet (planetHoldLimit); a planet already over its limit may keep
+// what it has but not gain more.
 
 func (u *UniverseType) TransferSet(player *Player, sector int, commodityName string, amount int) error {
 	if amount < 0 {
@@ -186,10 +249,9 @@ func (u *UniverseType) TransferSet(player *Player, sector int, commodityName str
 	if amount > total {
 		return NewGameError(ErrNotEnoughQuantity, fmt.Sprintf("Sorry, but you don't have that many %s!", commodityName))
 	}
-	if commodityName == MINES {
-		limit := u.ConfigInt("planet_max_mines", 1000)
-		if amount > limit && amount > planet.GetQuantity(MINES) {
-			return NewGameError(ErrNotEnoughQuantity,fmt.Sprintf("Planets may only hold a maximum of %d mines.", limit))
+	if limit, what, ok := planetHoldLimit(u, commodityName); ok {
+		if amount > limit && amount > planet.GetQuantity(commodityName) {
+			return NewGameError(ErrNotEnoughQuantity, fmt.Sprintf("Planets may only hold a maximum of %d %s.", limit, what))
 		}
 	}
 	planet.SetQuantity(commodityName, amount)

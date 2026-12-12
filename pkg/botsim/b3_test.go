@@ -91,6 +91,7 @@ func TestUnexpectedErrorClassification(t *testing.T) {
 	expected := []galwar.GameErrorCode{
 		galwar.ErrNotEnoughMoney, galwar.ErrNotEnoughQuantity,
 		galwar.ErrNotEnoughHolds, galwar.ErrNoTurns, galwar.ErrDead,
+		galwar.ErrAlreadyExists,
 	}
 	for _, c := range expected {
 		if unexpectedError(galwar.NewGameError(c, "x")) {

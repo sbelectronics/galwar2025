@@ -46,7 +46,9 @@ func (u *UniverseType) IsExpired(p *Player, now time.Time) bool {
 
 // GetVisibleObjectsInSector is GetObjectsInSector as seen by viewer: Tier-1
 // dormant ships are hidden, and cloaked ships are hidden unless the viewer
-// carries an anti-cloaking device. The viewer always sees themselves. Passing
+// carries an anti-cloaking device. A cloaked planet is hidden by chance on each
+// call (Planet.hiddenFrom), so two looks can disagree - deliberately, as in the
+// original. The viewer always sees themselves. Passing
 // a nil viewer means "no anti-cloak" (an anonymous observer). Front-ends use
 // this for sector display and scans; game logic that needs the true contents
 // uses GetObjectsInSector, with combat targeting checking dormancy/cloak
@@ -69,6 +71,9 @@ func (u *UniverseType) GetVisibleObjectsInSector(sector int, kind string, viewer
 			if p.IsCloaked() && !seeCloaked {
 				continue
 			}
+		}
+		if pl, ok := obj.(*Planet); ok && pl.hiddenFrom(viewer) {
+			continue // planetary cloaks: rolled on every look
 		}
 		out = append(out, obj)
 	}
