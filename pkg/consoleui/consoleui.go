@@ -1845,11 +1845,14 @@ func (c *ConsoleUI) ExecuteSysop() {
 			c.sysopRename()
 		case "a":
 			c.sysopAudit()
+		case "m":
+			c.sysopMOTD()
 		case "q", "":
 			return
 		case "?":
 			c.printf("%s[L]%s List open reports   %s[B]%s Ban    %s[U]%s Unban\n", Cyan, Reset, Cyan, Reset, Cyan, Reset)
-			c.printf("%s[R]%s Force-rename        %s[A]%s Audit log   %s[Q]%s Quit\n", Cyan, Reset, Cyan, Reset, Cyan, Reset)
+			c.printf("%s[R]%s Force-rename        %s[A]%s Audit log   %s[M]%s Message of the day\n", Cyan, Reset, Cyan, Reset, Cyan, Reset)
+			c.printf("%s[Q]%s Quit\n", Cyan, Reset)
 		}
 	}
 }
@@ -1905,6 +1908,92 @@ func (c *ConsoleUI) sysopRename() {
 		return
 	}
 	c.printf("%sRenamed.%s\n", LightGreen, Reset)
+}
+
+// sysopMOTD shows the message of the day and lets the sysop replace or clear
+// it. A new message is typed line by line and ended with a line holding only a
+// period; it is previewed, cleaned as it will be shown, before it is saved.
+func (c *ConsoleUI) sysopMOTD() {
+	var current []string
+	c.Universe.Do(func() { current = c.Universe.MOTD() })
+	if len(current) == 0 {
+		c.printf("\n%sThere is no message of the day.%s\n", LightCyan, Reset)
+	} else {
+		PrintMOTD(c.Term, current)
+	}
+	choice := strings.ToLower(strings.TrimSpace(c.PromptString("\n(S)et a new message, (C)lear it, or (Q)uit ? ")))
+	var lines []string
+	switch choice {
+	case "s":
+		c.printf("Type the message, up to %d lines of %d characters. End with a line holding only a period.\n", galwar.MaxMOTDLines, galwar.MaxMOTDLineLen)
+		for !c.Terminated {
+			l := c.promptLine(fmt.Sprintf("%2d: ", len(lines)+1))
+			if strings.TrimSpace(l) == "." {
+				break
+			}
+			if len(lines) == galwar.MaxMOTDLines {
+				c.printf("%sThat's the most lines a message can have; end it with a period.%s\n", LightRed, Reset)
+				continue
+			}
+			lines = append(lines, l)
+		}
+		if c.Terminated {
+			return
+		}
+		if strings.TrimSpace(strings.Join(lines, "")) == "" {
+			c.printf("%sNothing typed; the message is unchanged.%s\n", LightCyan, Reset)
+			return
+		}
+	case "c":
+		if len(current) == 0 {
+			return
+		}
+	default:
+		return
+	}
+
+	// preview exactly what players will see, then confirm
+	if choice == "s" {
+		var preview []string
+		c.Universe.Do(func() { preview = galwar.CleanMOTD(lines) })
+		PrintMOTD(c.Term, preview)
+		if !c.PromptBool("\nSave this message (Y/N) ? ") {
+			c.printf("%sThe message is unchanged.%s\n", LightCyan, Reset)
+			return
+		}
+	} else if !c.PromptBool("Clear the message of the day (Y/N) ? ") {
+		return
+	}
+	if err := c.Universe.DoErr(func() error {
+		return c.Universe.SetMOTD(c.Player, lines, galwar.Now().Unix())
+	}); err != nil {
+		c.PrintError(err)
+		return
+	}
+	if choice == "s" {
+		c.printf("%sSaved. Players will see it when they next log in.%s\n", LightGreen, Reset)
+	} else {
+		c.printf("%sThe message of the day is cleared.%s\n", LightGreen, Reset)
+	}
+}
+
+// promptLine reads one whole line of free text. Unlike PromptString it does
+// not split at ';' (the command-chaining separator), so a message line keeps
+// its semicolons.
+func (c *ConsoleUI) promptLine(prompt string) string {
+	c.printf("%s", prompt)
+	if c.input != "" {
+		line := c.input
+		c.input = ""
+		c.printf("%s\n", line)
+		return line
+	}
+	line, err := c.Term.ReadLine()
+	if err != nil {
+		c.Terminated = true
+		return ""
+	}
+	return strings.TrimRight(line, "\r\n")
 }
 
 func (c *ConsoleUI) sysopAudit() {

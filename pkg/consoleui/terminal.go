@@ -84,8 +84,9 @@ func ErrText(err error) string {
 func SessionStart(u *galwar.UniverseType, term Terminal, player *galwar.Player) bool {
 	var deathMsg string
 	var alive bool
-	var news []string
+	var news, motd []string
 	u.Do(func() {
+		motd = u.MOTD()
 		deathMsg, _ = u.ReconstructIfDue(player, galwar.Now())
 		alive = !player.IsDead()
 		if alive {
@@ -93,6 +94,9 @@ func SessionStart(u *galwar.UniverseType, term Terminal, player *galwar.Player) 
 		}
 	})
 
+	// the sysop's message comes first, so even a player turned away for
+	// dying today reads it
+	PrintMOTD(term, motd)
 	if deathMsg != "" {
 		term.Printf("\n%s%s%s\n", LightRed, deathMsg, Reset)
 	}
@@ -101,6 +105,18 @@ func SessionStart(u *galwar.UniverseType, term Terminal, player *galwar.Player) 
 	}
 	PrintNews(term, "While you were away:", news)
 	return true
+}
+
+// PrintMOTD shows the sysop's message of the day under a yellow header, the
+// text in white. A no-op when there is no message.
+func PrintMOTD(term Terminal, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	term.Printf("\n%sMessage from the sysop:%s\n", Yellow, Reset)
+	for _, l := range lines {
+		term.Printf("%s  %s%s\n", White, l, Reset)
+	}
 }
 
 // PrintNews renders a batch of news items under a header, in the original's

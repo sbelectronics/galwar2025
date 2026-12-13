@@ -296,12 +296,10 @@ func (u *UniverseType) factionStronghold(faction *Player, name string) *Planet {
 	return nil
 }
 
-// inFedSpace reports whether a sector is protected from combat: the Federation
-// safe zone (sectors 1-10) plus the unplaced sector 0, for players and factions
-// alike.
-func inFedSpace(sector int) bool {
-	return sector <= 10
-}
+// solSector is Sol, the Federation's HQ: the one sector raids never choose a
+// target in, and that faction routes pass through only when it's the
+// destination.
+const solSector = 1
 
 // freeSectorForPlanet finds a non-Federation sector with no planet: a handful of
 // random picks first (to spread strongholds around), then a deterministic scan
@@ -342,9 +340,11 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 	if source == nil || target == nil {
 		return false
 	}
-	// Federation space (sectors 1-10) is always safe - no faction can strike a
-	// player sheltering there, mirroring the AttackPlayer rule (combat.go).
-	if inFedSpace(target.Sector) {
+	// Federation space is no refuge, as in the original: its Cabal struck the
+	// top player wherever they were, Sol included (do_cabal, MAINT2.PAS:530).
+	// Only the off-map sector 0 (the dead) is out of reach. Who may be chosen
+	// as a target is the callers' rule: raids spare Sol (factionMayhem).
+	if target.Sector < 1 {
 		return false
 	}
 	if avail := source.GetQuantity(FIGHTERS); ships > avail {
@@ -353,7 +353,13 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 	if ships < 1 {
 		return false
 	}
-	route := u.ShortestPathTo(source.Sector, target.Sector)
+	// Routes go around Sol unless Sol is the destination, as move_cabal's did
+	// (excludes[1], MAINT2.PAS:313-316) - including its fallback to the
+	// direct route when Sol is the only way through.
+	route := u.ShortestPathAvoiding(source.Sector, target.Sector, []int{solSector})
+	if route == nil {
+		route = u.ShortestPathTo(source.Sector, target.Sector)
+	}
 	if route == nil {
 		return false // no warp path: the fleet can't reach them
 	}
@@ -411,7 +417,9 @@ func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time
 		if p.IsNPC() || p.IsDead() || u.IsDormant(p, now) {
 			continue
 		}
-		if inFedSpace(p.Sector) || u.PlayerValue(p) < floor {
+		// raids spare Sol, as the original's mayhem groups routed around it;
+		// the rest of Federation space is fair game (sector 0 is the dead)
+		if p.Sector <= solSector || u.PlayerValue(p) < floor {
 			continue
 		}
 		if struck[p.Id] {

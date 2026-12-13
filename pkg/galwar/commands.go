@@ -174,6 +174,23 @@ func (u *UniverseType) hostileBattlegroup(p *Player, sector int) *Battlegroup {
 	return nil
 }
 
+// opposingGarrison is the defense force a battle-group or faction fleet must
+// fight through in a sector. For players it is hostileBattlegroup: the
+// Federation's patrols let traders pass. The Cabal and the Renegades are the
+// Federation's enemies, so its garrisons fight their fleets, as the original's
+// move_cabal fought any fighters not its own (MAINT2.PAS:320-325).
+func (u *UniverseType) opposingGarrison(sender *Player, sector int) *Battlegroup {
+	if !sender.IsNPC() || u.IsFederationOwned(sender.Id) {
+		return u.hostileBattlegroup(sender, sector)
+	}
+	for _, bg := range u.Battlegroups.Battlegroups {
+		if bg.Sector == sector && bg.Owner != sender.Id {
+			return bg
+		}
+	}
+	return nil
+}
+
 // Dock charges the docking turn and brings the port's stock up to date.
 // Service ports are free. A damaged cargo bay blocks trading ports only, as in
 // the original (TWARS.PAS:468) - Sol must stay reachable, since it sells the

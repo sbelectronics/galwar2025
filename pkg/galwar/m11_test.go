@@ -250,32 +250,6 @@ func TestFactionStrikeKills(t *testing.T) {
 	}
 }
 
-func TestFactionStrikeSparesFedSpace(t *testing.T) {
-	u := factionUniverse(t)
-	now := time.Now()
-	cabal := u.EnsureNPC("cabal")
-	fortress := u.gateFactionPlanet(cabal, 5000000, cabalStrongholdName, 15000)
-
-	// a rich, worthy target - but sheltering in Federation space (sector 5)
-	safe := makeActivePlayer(t, u, "Docked One", "d2@x.com", 900000, now)
-	safe.MoveTo(5)
-	safe.SetQuantity(FIGHTERS, 500)
-
-	if u.factionStrike(cabal, fortress, safe, fortress.GetQuantity(FIGHTERS), now.Unix()) {
-		t.Errorf("faction strike killed a player in Federation space (sector 5)")
-	}
-	if safe.IsDead() || safe.GetQuantity(FIGHTERS) != 500 {
-		t.Errorf("player in Federation space took losses: dead=%v fighters=%d", safe.IsDead(), safe.GetQuantity(FIGHTERS))
-	}
-	// mayhem must skip fed-space players too, even above the floor
-	for i := 0; i < 20; i++ {
-		u.factionMayhem(cabal, fortress, now, 3, nil)
-		if safe.IsDead() || safe.GetQuantity(FIGHTERS) != 500 {
-			t.Fatalf("mayhem attacked a fed-space player (round %d)", i)
-		}
-	}
-}
-
 func TestFactionMayhemSparesNewbies(t *testing.T) {
 	u := factionUniverse(t)
 	now := time.Now()

@@ -460,7 +460,7 @@ func (u *UniverseType) battleSector(sender *Player, sec int, fleet *int, now int
 	}
 
 	// hostile garrison: fighters first, then mines
-	if garrison := u.hostileBattlegroup(sender, sec); garrison != nil {
+	if garrison := u.opposingGarrison(sender, sec); garrison != nil {
 		if gf := garrison.GetQuantity(FIGHTERS); gf > 0 {
 			owner := garrison.GetOwnerPlayer()
 			note(fmt.Sprintf("Sector %d - %d fighters belonging to %s", sec, gf, owner.GetName()))

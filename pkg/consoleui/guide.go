@@ -37,10 +37,11 @@ everyone else tries to knock you off. It is, by no means, an easy task!`},
 You begin at Sol (sector 1) with a starter ship: 35,000 credits, 250 turns for
 the day, 200 fighters, and 25 cargo holds. Sectors 1 through 10 are Federation
 space: nobody may leave fighters or mines, rewire warps, or found planets
-there, the factions never strike there, and a Federation patrol turns its guns
-on anyone who starts a fight. That makes it a safer place to learn the ropes -
-safer, not safe: a trader willing to pay the patrol's price can still attack
-you. It is NOT a place to get rich.
+there, and a Federation patrol turns its guns on anyone who starts a fight.
+That makes it a safer place to learn the ropes - safer, not safe: a trader
+willing to pay the patrol's price can still attack you, and the Cabal will
+fight its way through the patrol to reach a warlord it is hunting, even at
+Sol. It is NOT a place to get rich.
 
 HERE IS THE MOST IMPORTANT THING IN THIS ENTIRE MANUAL: your 35,000 credits are
 not spending money. They are a down payment on cargo holds. Dock at Sol (the P
@@ -251,19 +252,21 @@ Three factions share the galaxy with you, and they wake and sleep according to
 how lively the game is:
 
   THE FEDERATION patrols Federation space (sectors 1-10) and retaliates
-  against anyone who starts a fight there. When the other factions stir, its
-  fleets take the field to fight them; when the galaxy is quiet, the fleet
-  stands down.
+  against anyone who starts a fight there. Its garrisons there also stand
+  against Cabal and Renegade fleets passing through. When the other factions
+  stir, its fleets take the field to fight them; when the galaxy is quiet,
+  the fleet stands down.
 
   THE CABAL is the scaling menace. It sleeps while the galaxy is full of
   beginners - it has no interest in crushing newbies. But let a warlord grow
   mighty enough to be worth crushing, and the Cabal gates in a fortress scaled
-  to that leader and comes hunting them. Climb to the top and you inherit its
-  full attention.
+  to that leader and comes hunting them, wherever they are - Sol included.
+  Climb to the top and you inherit its full attention. It also raids other
+  worthy players, anywhere but Sol.
 
-  THE RENEGADES are ambient chaos - pirates who raid non-Federation space once
-  there are real players about to make the danger interesting. Like the Cabal,
-  they leave the small and the new alone.
+  THE RENEGADES are ambient chaos - pirates who raid worthy players anywhere
+  but Sol once there are real players about to make the danger interesting.
+  Like the Cabal, they leave the small and the new alone.
 
 The moral: nobody bullies a beginner here. The factions only exist for, and
 only strike at, players who have genuinely earned the trouble.`},

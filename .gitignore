@@ -5,6 +5,9 @@ galwar.db
 galwar.db-wal
 galwar.db-shm
 
+# Copies of the production database (player emails, password hashes).
+prod-snapshot/
+
 # Local deploy script — keeps the real host/user out of the public repo.
 Deploy/push-deploy.sh
 
