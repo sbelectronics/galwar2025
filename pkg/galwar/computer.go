@@ -65,6 +65,15 @@ func (u *UniverseType) OwnedPlanets(p *Player) []*Planet {
 // Breadth-first, so the first hit is the nearest. found is false when no
 // matching port is reachable.
 func (u *UniverseType) NearestPort(from int, want func(*Port) bool) (sector, distance int, name string, found bool) {
+	return u.NearestPortAvoiding(from, want, nil)
+}
+
+// NearestPortAvoiding is NearestPort that never enters the avoid sectors - the
+// original's sector excludes, which its port finder skipped outright
+// (DisplayProximityPorts, COMPUTER.PAS:1011): a port in an excluded sector is
+// not found, and nothing is reached through one. The sector you are in is
+// always searched.
+func (u *UniverseType) NearestPortAvoiding(from int, want func(*Port) bool, avoid []int) (sector, distance int, name string, found bool) {
 	if from < 1 || from >= len(u.Sectors) {
 		return 0, 0, "", false
 	}
@@ -88,7 +97,7 @@ func (u *UniverseType) NearestPort(from int, want func(*Port) bool) (sector, dis
 			return cur.sec, cur.dist, p.Name, true
 		}
 		for _, w := range u.Sectors[cur.sec].Warps {
-			if w >= 1 && w < len(u.Sectors) && !visited[w] {
+			if w >= 1 && w < len(u.Sectors) && !visited[w] && !slices.Contains(avoid, w) {
 				visited[w] = true
 				queue = append(queue, node{w, cur.dist + 1})
 			}

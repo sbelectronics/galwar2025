@@ -139,7 +139,12 @@ isn't shot up. Type the letter, or ? for the list:
       either way.
   [D] Port information - for one turn, what a trading port anywhere is buying
       and selling and how much, though not its prices. Name the port by its
-      sector number or by part of its name.`},
+      sector number or by part of its name.
+  [X] Set sector excludes - up to five sectors to route around, such as a
+      mined corridor. The autopilot, the sector and port finders, and your
+      battle groups all avoid them. You can still name an excluded sector as
+      a destination. Set a slot to 0 to clear it; the list lasts until you
+      log off.`},
 
 	{"Ports and Trading", `
 Ordinary ports trade Ore, Organics, and Equipment. Each port buys some goods

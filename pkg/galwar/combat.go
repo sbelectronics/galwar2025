@@ -384,7 +384,11 @@ func (u *UniverseType) detonateCarriedMines(killer *Player, victim *Player, now 
 //
 // This is the G command's mobile fleet - distinct from the stationary
 // Battlegroup garrison type (the D/F commands), which is what it fights.
-func (u *UniverseType) LaunchBattleGroup(sender *Player, target int, ships int) ([]string, error) {
+//
+// avoid lists sectors the fleet's course won't pass through: the sender's
+// sector excludes, which the original's battle groups honored because they
+// flew the autopilot's route (TWARS.PAS:1127).
+func (u *UniverseType) LaunchBattleGroup(sender *Player, target int, ships int, avoid ...int) ([]string, error) {
 	if sender.IsDead() {
 		return nil, NewGameError(ErrDead, "You are dead.")
 	}
@@ -403,7 +407,7 @@ func (u *UniverseType) LaunchBattleGroup(sender *Player, target int, ships int) 
 	if ships > sender.GetQuantity(FIGHTERS) {
 		return nil, NewGameError(ErrNotEnoughQuantity, "You don't have that many fighters.")
 	}
-	route := u.ShortestPathTo(sender.Sector, target)
+	route := u.ShortestPathAvoiding(sender.Sector, target, avoid)
 	if route == nil {
 		return nil, NewGameError(ErrNotFound, "There is no route to that sector!")
 	}

@@ -1,6 +1,7 @@
 package consoleui
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -21,6 +22,11 @@ type ConsoleUI struct {
 	Term       Terminal
 	Terminated bool
 	input      string
+
+	// excludes are the sectors the autopilot, the Computer's finders and
+	// battle groups route around (the original's excludes[1..5], set with the
+	// Computer's [X]); 0 = unused. Kept for the session only, as there.
+	excludes [5]int
 
 	// OnError, if set, is called with every engine error shown to the player.
 	// The interactive front-ends leave it nil; the bot simulation uses it to
@@ -489,12 +495,16 @@ func (c *ConsoleUI) ExecuteLaunchGroup() {
 	}
 	var report []string
 	err := c.Universe.DoErr(func() error {
-		r, err := c.Universe.LaunchBattleGroup(c.Player, target, ships)
+		r, err := c.Universe.LaunchBattleGroup(c.Player, target, ships, c.avoid()...)
 		report = r
 		return err
 	})
 	if err != nil {
 		c.PrintError(err)
+		var ge *galwar.GameError
+		if errors.As(err, &ge) && strings.Contains(ge.Message(), "no route") && len(c.avoid()) > 0 {
+			c.printf("%s\n", strings.TrimSpace(c.excludeHint()))
+		}
 		return
 	}
 	c.printReport(report)
@@ -574,11 +584,11 @@ func (c *ConsoleUI) ExecuteAutopilot() {
 
 	var path []int
 	c.Universe.Do(func() {
-		path = c.Universe.ShortestPathTo(c.Player.Sector, sec)
+		path = c.Universe.ShortestPathAvoiding(c.Player.Sector, sec, c.avoid())
 	})
 
 	if path == nil {
-		c.printf("There is no route from sector %d to sector %d!\n", c.Player.Sector, sec)
+		c.printf("There is no route from sector %d to sector %d!%s\n", c.Player.Sector, sec, c.excludeHint())
 		return
 	}
 
@@ -1306,6 +1316,8 @@ func (c *ConsoleUI) ExecuteComputer() {
 			c.ShowPortInfo()
 		case "c":
 			c.ShowCompletePortReport()
+		case "x":
+			c.SetExcludes()
 		case "q", "":
 			return
 		case "?":
@@ -1314,8 +1326,74 @@ func (c *ConsoleUI) ExecuteComputer() {
 			c.printf("%s[L]%s Rank the greatest warlords     %s[E]%s Find your forces\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[P]%s Your planetary status          %s[F]%s Find the nearest port\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[U]%s Universe specifics             %s[W]%s What happened while you were out\n", Cyan, Reset, Cyan, Reset)
-			c.printf("%s[C]%s Complete port report           %s[Q]%s Quit the computer\n", Cyan, Reset, Cyan, Reset)
+			c.printf("%s[C]%s Complete port report           %s[X]%s Set sector excludes\n", Cyan, Reset, Cyan, Reset)
+			c.printf("%s[Q]%s Quit the computer\n", Cyan, Reset)
 		}
+	}
+}
+
+// avoid lists the sectors set with the Computer's [X], for the route finders.
+func (c *ConsoleUI) avoid() []int {
+	var out []int
+	for _, s := range c.excludes {
+		if s != 0 {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// excludeHint reminds a player whose search failed that their own sector
+// excludes may be the reason.
+func (c *ConsoleUI) excludeHint() string {
+	if len(c.avoid()) == 0 {
+		return ""
+	}
+	return " (Your sector excludes are in effect: see the Computer's [X].)"
+}
+
+func (c *ConsoleUI) listExcludes() {
+	c.printf("%s\n", White)
+	for i, s := range c.excludes {
+		c.printf("%d. %d\n", i+1, s)
+	}
+	c.printf("%s\n", Reset)
+}
+
+// SetExcludes is the Computer's [X], the original's set_excludes
+// (COMPUTER.PAS:908-966): up to five sectors the autopilot, the sector and
+// port finders and battle groups will route around - a mined corridor, say.
+// 0 clears a slot, as does a sector that doesn't exist. The list lasts for
+// the session, as the original's did.
+func (c *ConsoleUI) SetExcludes() {
+	c.printf("%s<Set eXcludes>%s\n", LightCyan, Reset)
+	c.listExcludes()
+	for !c.Terminated {
+		s := strings.ToLower(strings.TrimSpace(c.PromptString(Yellow + "Set which exclude [1..5], [L] to list, [Q] to quit ? " + Reset)))
+		switch s {
+		case "q", "":
+			return
+		case "l":
+			c.listExcludes()
+			continue
+		}
+		slot, err := strconv.Atoi(s)
+		if err != nil || slot < 1 || slot > len(c.excludes) {
+			continue
+		}
+		// Q or Enter leaves the slot as it was. (The original read anything
+		// that wasn't a number as 0, so a player backing out with Q silently
+		// cleared the slot.)
+		sec, ok := c.PromptInt(LightGreen + "Exclude sector number ? " + Reset)
+		if !ok {
+			continue
+		}
+		var last int
+		c.Universe.Do(func() { last = len(c.Universe.Sectors) - 1 })
+		if sec < 0 || sec > last {
+			sec = 0
+		}
+		c.excludes[slot-1] = sec
 	}
 }
 
@@ -1333,7 +1411,7 @@ func (c *ConsoleUI) FindSector() {
 	var path []int
 	c.Universe.Do(func() {
 		from, last = c.Player.Sector, len(c.Universe.Sectors)-1
-		path = c.Universe.ShortestPathTo(from, sec)
+		path = c.Universe.ShortestPathAvoiding(from, sec, c.avoid())
 	})
 	switch {
 	case sec < 1 || sec > last:
@@ -1341,7 +1419,7 @@ func (c *ConsoleUI) FindSector() {
 	case sec == from:
 		c.printf("%sYou are in that sector!%s\n", LightRed, Reset)
 	case path == nil:
-		c.printf("%sThere is no route from sector %d to sector %d!%s\n", LightRed, from, sec, Reset)
+		c.printf("%sThere is no route from sector %d to sector %d!%s%s\n", LightRed, from, sec, c.excludeHint(), Reset)
 	default:
 		c.printf("%sThe shortest path from sector %d to sector %d is:%s\n", LightMagenta, from, sec, Reset)
 		c.printf("%s %s%s\n", White, strings.Join(c.GetWarpStrings(path), " - "), Reset)
@@ -1567,13 +1645,13 @@ func (c *ConsoleUI) FindNearestPort() {
 	var found bool
 	var path []int
 	c.Universe.Do(func() {
-		sector, distance, name, found = c.Universe.NearestPort(c.Player.Sector, want)
+		sector, distance, name, found = c.Universe.NearestPortAvoiding(c.Player.Sector, want, c.avoid())
 		if found {
-			path = c.Universe.ShortestPathTo(c.Player.Sector, sector)
+			path = c.Universe.ShortestPathAvoiding(c.Player.Sector, sector, c.avoid())
 		}
 	})
 	if !found {
-		c.printf("%sNo reachable port %s was found.%s\n", LightCyan, label, Reset)
+		c.printf("%sNo reachable port %s was found.%s%s\n", LightCyan, label, c.excludeHint(), Reset)
 		return
 	}
 	if distance == 0 {

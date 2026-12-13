@@ -318,6 +318,16 @@ func (u *UniverseType) GetObjectsInSector(sector int, kind string) []ObjectInter
 // both endpoints included, or nil if there is none. Among equally short
 // routes it prefers lower-numbered sectors, so the result is deterministic.
 func (u *UniverseType) ShortestPathTo(from int, target int) []int {
+	return u.ShortestPathAvoiding(from, target, nil)
+}
+
+// ShortestPathAvoiding is ShortestPathTo that never routes through the avoid
+// sectors - the original's sector excludes (TradeWarsAuto's excluded check,
+// TWLIB1.PAS:248-299). As there, an excluded sector is one the route won't
+// pass through; it can still be the destination. Deviation: the original
+// also refused to leave an excluded sector, so excluding the sector you were
+// in left you with no route anywhere; here the starting sector is exempt.
+func (u *UniverseType) ShortestPathAvoiding(from int, target int, avoid []int) []int {
 	if from < 1 || from >= len(u.Sectors) || target < 1 || target >= len(u.Sectors) {
 		return nil
 	}
@@ -329,6 +339,9 @@ func (u *UniverseType) ShortestPathTo(from int, target int) []int {
 	for level := []int{from}; len(level) > 0 && previous[target] == 0; {
 		var next []int
 		for _, cur := range level {
+			if cur != from && slices.Contains(avoid, cur) {
+				continue // reachable, but nothing routes onward through it
+			}
 			for _, n := range u.Sectors[cur].Warps {
 				if previous[n] == 0 {
 					previous[n] = cur
