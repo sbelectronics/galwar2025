@@ -264,6 +264,17 @@ how lively the game is:
   Climb to the top and you inherit its full attention. It also raids other
   worthy players, anywhere but Sol.
 
+  And a Cabal fleet doesn't pass quietly. Every ship and planet it meets on
+  its way - and everyone in the sector where it arrives, Sol included - gets
+  a squadron worth 2% of the owner's net worth in fighters. Keep at least
+  that much in fighters on your ship and on each planet and it costs you a
+  slice; skimp, and it can destroy your ship or take your planet. Cloaks
+  help, though the Cabal have sharp eyes: each Cloaking Device gives your
+  ship or planet a 10% chance of going unseen, up to 75% - and nothing hides
+  the warlord the Cabal is actually hunting. Until you're worth four times a
+  starter ship (268,400 credits), the Cabal leaves you and your planets
+  alone entirely, as target or as bystander.
+
   THE RENEGADES are ambient chaos - pirates who raid worthy players anywhere
   but Sol once there are real players about to make the danger interesting.
   Like the Cabal, they leave the small and the new alone.

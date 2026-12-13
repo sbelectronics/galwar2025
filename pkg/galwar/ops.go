@@ -172,6 +172,12 @@ func TradeBuy(name string, port PortInterface, player InventoryInterface, quanti
 	if quantity < 0 {
 		return NewGameError(ErrNegativeQuantity, "You can't buy a negative quantity.")
 	}
+	if quantity == 0 {
+		// buying nothing always succeeds - even for a ship carrying more cargo
+		// than holds (a mine blast, a sysop's holds cut), whose negative free
+		// holds would otherwise refuse it and trap the port's buy prompt
+		return nil
+	}
 	commodity := port.GetCommodity(name)
 	if commodity == nil {
 		return NewGameError(ErrUnknown, fmt.Sprintf("commodity %s not found in port %s", name, port.GetName()))

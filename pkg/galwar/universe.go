@@ -35,6 +35,10 @@ type UniverseType struct {
 	paperSection        string
 	paperSectionWritten bool
 	deathReported       map[PlayerId]bool
+	// nightStruck is the set of players already hit by a faction during the
+	// current nightly pass (runFactionAI), so a Cabal side fight can't strike
+	// anyone twice in one night; nil outside that pass.
+	nightStruck map[PlayerId]bool
 }
 
 // SetDirtyNotifier registers the persistence hook invoked by MarkDirty.

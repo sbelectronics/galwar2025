@@ -76,8 +76,35 @@ func TestCabalSleepsWhenQuietOrEmpty(t *testing.T) {
 		t.Errorf("Cabal stayed awake in a quiet world")
 	}
 	u.updateFactionStates(4, 600000, false) // awake again
-	if cabal, _ := u.updateFactionStates(1, 600000, false); cabal {
-		t.Errorf("Cabal stayed awake after population collapse")
+	if cabal, _ := u.updateFactionStates(0, 600000, false); cabal {
+		t.Errorf("Cabal stayed awake with no active players")
+	}
+}
+
+// One active player is enough for the Cabal (the 3-player minimum is gone):
+// it wakes for a lone warlord and stays awake while they play.
+func TestCabalWakesForOnePlayer(t *testing.T) {
+	u := factionUniverse(t)
+	if cabal, _ := u.updateFactionStates(1, 600000, false); !cabal {
+		t.Fatal("Cabal didn't wake for a single worthy player")
+	}
+	if cabal, _ := u.updateFactionStates(1, 600000, false); !cabal {
+		t.Error("Cabal went back to sleep with one worthy player still active")
+	}
+	// a stale cabal_min_players left in an old world's settings is ignored
+	u.SetConfig("cabal_min_players", "3")
+	u.SetConfig("cabal_active", "0")
+	if cabal, _ := u.updateFactionStates(1, 600000, false); !cabal {
+		t.Error("an old cabal_min_players setting still held the Cabal back")
+	}
+
+	// end to end: one rich player, a real night
+	u = factionUniverse(t)
+	now := time.Now()
+	makeActivePlayer(t, u, "Loner", "lone@x.com", 1_000_000, now)
+	u.runFactionAI(now)
+	if u.ConfigInt("cabal_active", 0) != 1 {
+		t.Error("a night with one worthy player left the Cabal asleep")
 	}
 }
 
@@ -185,7 +212,10 @@ func TestGateCountsOnlyStrongholdFighters(t *testing.T) {
 func TestStrongholdCeilingWhileAsleep(t *testing.T) {
 	u := factionUniverse(t)
 	now := time.Now()
-	makeActivePlayer(t, u, "Leader", "l@x.com", 1_000_000, now) // too few players: Cabal sleeps
+	leaderP := makeActivePlayer(t, u, "Leader", "l@x.com", 1_000_000, now)
+	// a quiet world - last login 4 days ago, past faction_quiet_days (3) but
+	// short of dormancy (5) - keeps the Cabal asleep while the leader counts
+	leaderP.LastSeen = now.Add(-4 * 24 * time.Hour).Unix()
 	cabal := u.EnsureNPC("cabal")
 	fortress := u.gateFactionPlanet(cabal, 350000, cabalStrongholdName, 1_000_000)
 	fortress.SetQuantity(FIGHTERS, 2_000_000)

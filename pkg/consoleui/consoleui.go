@@ -805,7 +805,9 @@ func (c *ConsoleUI) DockPort() {
 				cm := port.GetCommodity(item.name)
 				portHas = galwar.ScaleUp(c.Player, cm.Quantity)
 				inHolds = c.Player.GetQuantity(item.name)
-				sellAllow = min(c.Player.GetFreeHolds(), portHas, int(math.Floor(float64(c.Player.GetMoney())/cm.EffectiveSellPrice())))
+				// never a negative default: a ship can carry more cargo than
+				// holds (mine blasts, a sysop's holds cut)
+				sellAllow = max(min(c.Player.GetFreeHolds(), portHas, int(math.Floor(float64(c.Player.GetMoney())/cm.EffectiveSellPrice()))), 0)
 			})
 			c.printf("\nWe are selling up to %d of %s. You have %d in your holds.\n", portHas, item.name, inHolds)
 			input, ok := c.PromptIntDefault(fmt.Sprintf("How many holds of %s do you want to buy [%d] ? ", item.name, sellAllow), sellAllow)

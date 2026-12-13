@@ -442,9 +442,10 @@ func (u *UniverseType) LaunchBattleGroup(sender *Player, target int, ships int, 
 // spam). Mines ignore a fleet under 150, and only a battle-mode (>1 ship)
 // group outside Federation space attacks enemy ships.
 //
-// engageShips is false for faction strikes (factions.go), which fight through
-// placed sector defenses and minefields but never attack a mobile ship merely
-// in transit - only the strike's intended target is hit, at the destination.
+// engageShips is false for faction strikes (factions.go): here they fight
+// only placed sector defenses and minefields. Their target is struck at the
+// destination, and the Cabal's side fights against other ships and planets
+// are measured squadrons (collateral.go), not this battle-group engagement.
 func (u *UniverseType) battleSector(sender *Player, sec int, fleet *int, now int64, engageShips bool) []string {
 	var report []string
 	note := func(s string) { report = append(report, s) }

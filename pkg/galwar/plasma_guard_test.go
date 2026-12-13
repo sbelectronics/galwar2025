@@ -273,7 +273,8 @@ func TestPlasmaDailyAllowance(t *testing.T) {
 	Now = func() time.Time { return day }
 
 	u, p := plasmaWorld(t, 300)
-	u.RunDailyMaintenance(Now()) // establish today
+	u.SetConfig("cabal_wake_value", "999999999999") // a lone rich trader would wake the Cabal
+	u.RunDailyMaintenance(Now())                    // establish today
 	p.SetQuantity(PLASMA, 100)
 	p.SetQuantity(TURNS, 1000)
 	src := interiorSector(t, u, 50)

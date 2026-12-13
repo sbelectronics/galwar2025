@@ -83,16 +83,17 @@ func (u *UniverseType) updateFactionStates(activeCount, leaderValue int, quiet b
 	cabal = u.ConfigInt("cabal_active", 0) == 1
 	ren = u.ConfigInt("ren_active", 0) == 1
 
-	// Cabal: population AND a worthy leader AND a live game; hysteresis band
+	// Cabal: a worthy leader AND a live game; hysteresis band. One active
+	// player is enough (decision 2026-12-11; it once took 3, cabal_min_players,
+	// now retired): the leader-value bar already needs an active player, and
+	// a lone warlord on a quiet server is still worth the Cabal's attention.
 	if cabal {
-		if activeCount < u.ConfigInt("cabal_min_players", 3) ||
-			leaderValue < u.ConfigInt("cabal_sleep_value", 268000) || quiet {
+		if activeCount < 1 || leaderValue < u.ConfigInt("cabal_sleep_value", 268000) || quiet {
 			cabal = false
 			log.Printf("faction AI: the Cabal goes dormant")
 		}
 	} else {
-		if activeCount >= u.ConfigInt("cabal_min_players", 3) &&
-			leaderValue >= u.ConfigInt("cabal_wake_value", 536000) && !quiet {
+		if activeCount >= 1 && leaderValue >= u.ConfigInt("cabal_wake_value", 536000) && !quiet {
 			cabal = true
 			log.Printf("faction AI: the Cabal AWAKENS (leader value %d)", leaderValue)
 		}
@@ -152,6 +153,8 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 	// the Cabal's mayhem, and the Renegades' mayhem all draw from a shared set, so
 	// a top player can't burn several Emergency Warps in a single night.
 	struck := map[PlayerId]bool{}
+	u.nightStruck = struck // Cabal side fights (collateral.go) share it
+	defer func() { u.nightStruck = nil }()
 	// mayhem raids per active faction per night (was 2; softened for the mid-game)
 	raids := u.ConfigInt("faction_raids_per_night", 1)
 
@@ -163,7 +166,7 @@ func (u *UniverseType) runFactionAI(now time.Time) {
 		// hunt the leader with a random share of the stronghold, as the
 		// original's do_cabal did (random(cabal_attack_top_player% of the
 		// fleet), MAINT2.PAS:511): a real threat a prepared leader survives
-		floor := u.ConfigInt("faction_target_floor", 200000)
+		floor := u.factionFloor(cabal)
 		if leader := u.topActivePlayer(now); fortress != nil && leader != nil && u.PlayerValue(leader) >= floor {
 			if u.factionStrike(cabal, fortress, leader, u.cabalLeaderStrikeForce(fortress), unix) {
 				events++
@@ -296,6 +299,28 @@ func (u *UniverseType) factionStronghold(faction *Player, name string) *Planet {
 	return nil
 }
 
+// StartingValue is the net worth of a fresh starter ship: its credits,
+// fighters and holds at Sol's prices (PlayerValue of a new kit; 67,100 at the
+// default settings).
+func (u *UniverseType) StartingValue() int {
+	return u.ConfigInt("starting_credits", 35000) +
+		u.ConfigInt("starting_fighters", 200)*u.ConfigInt("cost_of_fighter", 98) +
+		u.ConfigInt("starting_holds", 25)*u.ConfigInt("cost_of_hold", 500)
+}
+
+// factionFloor is the least net worth a player must have before a faction
+// will touch them or their planets: faction_target_floor for everyone, and
+// for the Cabal at least cabal_min_value_x (4) times the starting value -
+// 268,400 by default - so a newcomer is never caught up in its strikes, as
+// target or as bystander.
+func (u *UniverseType) factionFloor(faction *Player) int {
+	floor := u.ConfigInt("faction_target_floor", 200000)
+	if faction != nil && faction.GoogleSub == "npc:cabal" {
+		floor = max(floor, u.ConfigInt("cabal_min_value_x", 4)*u.StartingValue())
+	}
+	return floor
+}
+
 // solSector is Sol, the Federation's HQ: the one sector raids never choose a
 // target in, and that faction routes pass through only when it's the
 // destination.
@@ -333,9 +358,10 @@ func (u *UniverseType) freeSectorForPlanet() int {
 // stronghold. Emergency Warp still saves the target. Returns whether the
 // target was killed.
 //
-// Transit ships are NOT engaged: a mobile ship merely passing through a route
-// sector is reconned but not attacked (battleSector engageShips=false), so a
-// bystander is never collateral - only the intended target is struck.
+// The Cabal also fights what it meets on the way and in the target's own
+// sector - other players' ships and planets - with a squadron sized to each
+// owner's net worth (cabalSideFights, collateral.go). The Renegades don't:
+// their fleets strike only their chosen target.
 func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Player, ships int, now int64) bool {
 	if source == nil || target == nil {
 		return false
@@ -365,12 +391,25 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 	}
 	source.AdjustQuantity(FIGHTERS, -ships)
 	fleet := ships
+	// a ship is struck at most once: across the night inside runFactionAI,
+	// and at least across this strike otherwise - an Emergency Warp can fling
+	// a ship onto the fleet's remaining route
+	if u.nightStruck == nil {
+		u.nightStruck = map[PlayerId]bool{}
+		defer func() { u.nightStruck = nil }()
+	}
 
 	// transit: fight through placed garrisons and minefields on the route
-	// (including the target's home sector, the last hop). Ships in transit are
-	// not attacked.
+	// (including the target's home sector, the last hop); the Cabal also
+	// takes on the ships and planets it passes, and those in the target's own
+	// sector. At the destination those squadrons go out before the main body
+	// engages: otherwise a target stronger than the fleet would always shield
+	// everyone parked beside it
 	for _, sec := range route[1:] {
 		u.battleSector(faction, sec, &fleet, now, false)
+		if fleet > 0 {
+			u.cabalSideFights(faction, sec, target, &fleet, now)
+		}
 		if fleet <= 0 {
 			break // the approach's defenses destroyed the fleet; target untouched
 		}
@@ -402,16 +441,16 @@ func (u *UniverseType) factionStrike(faction *Player, source *Planet, target *Pl
 
 // factionMayhem strikes up to count random worthy (above-floor, non-dormant)
 // players with a force sized by raidForce - a fraction of each target's own
-// fighters, a costly raid rather than a fight to the death. Players below
-// faction_target_floor (newbies and freshly reconstructed players) are never
-// chosen, nor is anyone already in struck (hit
+// fighters, a costly raid rather than a fight to the death. Players below the
+// faction's floor (factionFloor: newbies and freshly reconstructed players)
+// are never chosen, nor is anyone already in struck (hit
 // earlier this cycle); each target it does hit is added to struck. struck may be
 // nil. Returns strikes resolved.
 func (u *UniverseType) factionMayhem(faction *Player, fortress *Planet, now time.Time, count int, struck map[PlayerId]bool) int {
 	if fortress == nil {
 		return 0
 	}
-	floor := u.ConfigInt("faction_target_floor", 200000)
+	floor := u.factionFloor(faction)
 	var targets []*Player
 	for _, p := range u.Players.Players {
 		if p.IsNPC() || p.IsDead() || u.IsDormant(p, now) {

@@ -103,7 +103,6 @@ func (u *UniverseType) SeedDefaultConfig() {
 		// NPC faction AI. Factions are dormant until the world
 		// is populated and someone worth challenging emerges; they sleep again
 		// if activity falls off. No calendar activation.
-		"cabal_min_players":           "3",
 		"cabal_wake_value":            "536000",  // ~8x starting kit
 		"cabal_sleep_value":           "268000",  // ~4x kit (hysteresis low end)
 		"cabal_scale_pct":             "35",      // Cabal target strength, % of leader value
@@ -117,6 +116,9 @@ func (u *UniverseType) SeedDefaultConfig() {
 		"faction_raid_max_pct":        "50",
 		"faction_quiet_days":          "3",      // no logins this long -> all factions sleep
 		"faction_target_floor":        "200000", // ~3x kit; no faction targets a player below this
+		"cabal_min_value_x":           "4",      // the Cabal leaves alone anyone worth under this many starter ships (and their planets)
+		"cabal_collateral_pct":        "2",      // Cabal side fights: squadron = this % of the owner's net worth, in fighters; 0 = off
+		"cabal_cloak_max_pct":         "75",     // most a ship's or planet's cloaks hide it from a passing Cabal fleet (10% per device)
 		"cabal_active":                "0",      // faction state (persisted)
 		"ren_active":                  "0",
 	}
