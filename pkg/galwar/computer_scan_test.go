@@ -153,14 +153,16 @@ func TestSectorInfoRespectsPlanetCloaks(t *testing.T) {
 	pl.SetQuantity(CLOAK, 20) // 95%
 	me := trader(t, u, "Scout", 1, 0)
 
+	// 800 looks: all hidden or under 700 hidden are both beyond 1 in 10^15
+	me.SetQuantity(TURNS, 5000)
 	hidden := 0
-	for i := 0; i < 200; i++ {
+	for i := 0; i < 800; i++ {
 		if r, _ := u.SectorInfo(me, sec); !r.Available {
 			hidden++
 		}
 	}
-	if hidden < 150 || hidden == 200 {
-		t.Errorf("95%% cloak hid the planet %d times in 200", hidden)
+	if hidden < 700 || hidden == 800 {
+		t.Errorf("95%% cloak hid the planet %d times in 800", hidden)
 	}
 
 	for i := 0; i < 20; i++ {

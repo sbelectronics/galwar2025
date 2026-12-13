@@ -159,7 +159,26 @@ func TestPortInfoUIByName(t *testing.T) {
 
 	ui, term := session(t, u, p, lines...)
 	ui.ExecuteComputer()
-	term.wants(t, port.Name+" (Y/N) ? ", "Commerce report for "+port.Name+":")
+	term.wants(t, port.Name+" (Y/N/Q) ? ", "Commerce report for "+port.Name+":")
+}
+
+// Q stops a by-name search, which can otherwise offer hundreds of ports.
+func TestPortInfoUIByNameAbort(t *testing.T) {
+	u := displayUniverse(t)
+	port := firstTradingPort(t, u)
+	p := addShip(t, u, "Scout", "s@x.com", 1, 0)
+	before := p.GetQuantity(galwar.TURNS)
+
+	ui, term := session(t, u, p, "d", port.Name, "q", "q")
+	ui.ExecuteComputer()
+	term.wants(t, port.Name+" (Y/N/Q) ? ", "<Abort>")
+	term.rejects(t, "Commerce report", "NOT FOUND")
+	if strings.Count(term.text(), "(Y/N/Q) ? ") != 1 {
+		t.Errorf("Q should stop the offers:\n%s", term.text())
+	}
+	if p.GetQuantity(galwar.TURNS) != before {
+		t.Error("an aborted search spent a turn")
+	}
 }
 
 func TestPortInfoUIRefusals(t *testing.T) {

@@ -1459,10 +1459,17 @@ func (c *ConsoleUI) ShowPortInfo() {
 		var matches []galwar.PortRef
 		c.Universe.Do(func() { matches = c.Universe.TradingPortsNamed(query) })
 		sector = 0
+		// anything but Y is a no, as in the original; Q is ours, because a
+		// short search can match hundreds of ports
+	offer:
 		for _, m := range matches {
-			if c.PromptBool(m.Name + " (Y/N) ? ") {
+			switch strings.ToLower(strings.TrimSpace(c.PromptString(m.Name + " (Y/N/Q) ? "))) {
+			case "y":
 				sector = m.Sector
-				break
+				break offer
+			case "q":
+				c.printf("%s<Abort>%s\n", LightRed, Reset)
+				return
 			}
 			if c.Terminated {
 				return
