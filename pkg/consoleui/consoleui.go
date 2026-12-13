@@ -1298,15 +1298,201 @@ func (c *ConsoleUI) ExecuteComputer() {
 			c.ShowRecentNews()
 		case "n":
 			c.ShowNewspaper()
+		case "a":
+			c.FindSector()
+		case "i":
+			c.ShowSectorInfo()
+		case "d":
+			c.ShowPortInfo()
+		case "c":
+			c.ShowCompletePortReport()
 		case "q", "":
 			return
 		case "?":
+			c.printf("%s[A]%s Sector finder                  %s[I]%s Sector information (1 turn)\n", Cyan, Reset, Cyan, Reset)
+			c.printf("%s[D]%s Port information (1 turn)      %s[N]%s Newspaper\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[L]%s Rank the greatest warlords     %s[E]%s Find your forces\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[P]%s Your planetary status          %s[F]%s Find the nearest port\n", Cyan, Reset, Cyan, Reset)
 			c.printf("%s[U]%s Universe specifics             %s[W]%s What happened while you were out\n", Cyan, Reset, Cyan, Reset)
-			c.printf("%s[N]%s Newspaper                      %s[Q]%s Quit the computer\n", Cyan, Reset, Cyan, Reset)
+			c.printf("%s[C]%s Complete port report           %s[Q]%s Quit the computer\n", Cyan, Reset, Cyan, Reset)
 		}
 	}
+}
+
+// FindSector is the [A] report, the original's sector finder
+// (COMPUTER.PAS:1403-1439): the shortest path to any sector, free. It only
+// shows the course; the autopilot is the command that flies it.
+func (c *ConsoleUI) FindSector() {
+	c.printf("%s<Sector finder>%s\n\n", LightCyan, Reset)
+	sec, ok := c.PromptInt(Green + "Sector number ? " + Reset)
+	if !ok || sec == 0 {
+		c.printf("%s<Abort>%s\n", LightRed, Reset)
+		return
+	}
+	var from, last int
+	var path []int
+	c.Universe.Do(func() {
+		from, last = c.Player.Sector, len(c.Universe.Sectors)-1
+		path = c.Universe.ShortestPathTo(from, sec)
+	})
+	switch {
+	case sec < 1 || sec > last:
+		c.printf("%sInvalid sector number!%s\n", LightRed, Reset)
+	case sec == from:
+		c.printf("%sYou are in that sector!%s\n", LightRed, Reset)
+	case path == nil:
+		c.printf("%sThere is no route from sector %d to sector %d!%s\n", LightRed, from, sec, Reset)
+	default:
+		c.printf("%sThe shortest path from sector %d to sector %d is:%s\n", LightMagenta, from, sec, Reset)
+		c.printf("%s %s%s\n", White, strings.Join(c.GetWarpStrings(path), " - "), Reset)
+	}
+}
+
+// ShowSectorInfo is the [I] report, the original's sector_info
+// (COMPUTER.PAS:683-738): for one turn, the planet and trading port in any
+// sector. The turn is spent even when the computer learns nothing.
+func (c *ConsoleUI) ShowSectorInfo() {
+	c.printf("%s<Sector info>%s\n\n", LightCyan, Reset)
+	sec, ok := c.PromptInt(Green + "Get info on what sector ? " + Reset)
+	if !ok || sec == 0 {
+		c.printf("%s<abort>%s\n", LightRed, Reset)
+		return
+	}
+	var info galwar.SectorReport
+	if err := c.Universe.DoErr(func() (err error) {
+		info, err = c.Universe.SectorInfo(c.Player, sec)
+		return err
+	}); err != nil {
+		c.PrintError(err)
+		return
+	}
+	c.printf("It'll take one turn to gather the info. One turn deducted.\n")
+	if !info.Available {
+		c.printf("%sNo information available.%s\n", Green, Reset)
+		return
+	}
+	for _, name := range info.Planets {
+		c.printf("%sPlanet: %s%s\n", Green, name, Reset)
+	}
+	if info.Port != "" {
+		c.printf("%sPort: %s, %s%s\n", Green, info.Port, info.PortSells, Reset)
+	}
+}
+
+// ShowCompletePortReport is the [C] report, the original's complete_ports
+// (COMPUTER.PAS:740-841): every trading port in a range of sectors with the
+// price and stock of each good, free, 23 ports to a page.
+func (c *ConsoleUI) ShowCompletePortReport() {
+	c.printf("%s<Complete port report>%s\n\n", LightCyan, Reset)
+	var sells string
+	switch strings.ToLower(strings.TrimSpace(c.PromptString(Green + "Find ports selling [1]-Equipment, [2]-Organics, or [3]-Ore (ENTER = ANY) ? " + Reset))) {
+	case "q":
+		c.printf("%s<Abort>%s\n", LightRed, Reset)
+		return
+	case "1":
+		sells = galwar.EQUIPMENT
+	case "2":
+		sells = galwar.ORGANICS
+	case "3":
+		sells = galwar.ORE
+	}
+	c.printf("\n")
+	start, ok := c.PromptIntDefault(Green+"Start at what sector? (Enter)=FIRST: "+Reset, 0)
+	if !ok {
+		c.printf("%s<Abort>%s\n", LightRed, Reset)
+		return
+	}
+	end, ok := c.PromptIntDefault(Green+"End at what sector? (Enter)=LAST: "+Reset, 0)
+	if !ok {
+		c.printf("%s<Abort>%s\n", LightRed, Reset)
+		return
+	}
+
+	var rows []galwar.PortListing
+	c.Universe.Do(func() { rows = c.Universe.CompletePortReport(c.Player, sells, start, end) })
+
+	c.printf("\n%sSector  Port name             Price   Ore      Price   Org      Price   Eqp    \n", Green)
+	c.printf("------  --------------------  ------- -------  ------- -------  ------- -------%s\n", Reset)
+	if len(rows) == 0 {
+		c.printf("%sNo ports found.%s\n", White, Reset)
+		return
+	}
+	for i, row := range rows {
+		name := row.Name
+		if len(name) > 20 {
+			name = name[:20]
+		}
+		line := fmt.Sprintf("%6d  %-20s  ", row.Sector, name)
+		for _, g := range row.Goods {
+			switch {
+			case !g.Trades:
+				line += fmt.Sprintf("%-17s", "  -")
+			case g.Sell:
+				line += fmt.Sprintf("S %5.2f %7d  ", g.Price, g.Units)
+			default:
+				line += fmt.Sprintf("B %5.2f %7d  ", g.Price, g.Units)
+			}
+		}
+		c.printf("%s%s%s\n", White, strings.TrimRight(line, " "), Reset)
+		if (i+1)%newspaperPage == 0 && i+1 < len(rows) {
+			ch := strings.ToLower(c.PromptString(Cyan + "[C]ontinue, [S]top ? " + Reset))
+			if ch == "s" || c.Terminated {
+				return
+			}
+		}
+	}
+}
+
+// ShowPortInfo is the [D] report, the original's port_info
+// (COMPUTER.PAS:843-906): for one turn, what a trading port anywhere buys and
+// sells and how much, without prices. The port is named by sector number (our
+// ports have no numbers of their own) or by part of its name, each match
+// offered in turn as getportnum did.
+func (c *ConsoleUI) ShowPortInfo() {
+	c.printf("%s<Port Information>%s\n", LightCyan, Reset)
+	query := strings.TrimSpace(c.PromptString(Green + "Port name/sector for report ? " + Reset))
+	if query == "" {
+		return
+	}
+	sector, err := strconv.Atoi(query)
+	if err != nil {
+		var matches []galwar.PortRef
+		c.Universe.Do(func() { matches = c.Universe.TradingPortsNamed(query) })
+		sector = 0
+		for _, m := range matches {
+			if c.PromptBool(m.Name + " (Y/N) ? ") {
+				sector = m.Sector
+				break
+			}
+			if c.Terminated {
+				return
+			}
+		}
+		if sector == 0 {
+			c.printf("NOT FOUND\n")
+			return
+		}
+	}
+	var report galwar.PortReport
+	if err := c.Universe.DoErr(func() (err error) {
+		report, err = c.Universe.PortInfo(c.Player, sector)
+		return err
+	}); err != nil {
+		c.PrintError(err)
+		return
+	}
+	c.printf("It'll take one turn to gather the info. One turn deducted.\n\n")
+	c.printf("%sCommerce report for %s: %s%s\n\n", Yellow, report.Name, galwar.Now().Format("2006-01-02 15:04:05"), Reset)
+	c.printf("%s Items     Status    # units  In holds\n", Green)
+	c.printf(" =====     ======    =======  ========%s\n", White)
+	for _, row := range report.Rows {
+		status := "Buying"
+		if row.Sell {
+			status = "Selling"
+		}
+		c.printf("%-10s %-9s%8d %9d\n", row.Name, status, row.Units, row.InHolds)
+	}
+	c.printf("%s", Reset)
 }
 
 // ShowForces is the [E] report: every planet and defense force the player owns.
@@ -1449,12 +1635,28 @@ func (c *ConsoleUI) ShowRecentNews() {
 // prompts, as in the original's displayLog.
 const newspaperPage = 23
 
+// newestSectionsFirst reorders the paper so the latest section comes first.
+// Each section stays whole: its heading, then its events in the order they
+// happened. Lines before the first heading form a section of their own.
+func newestSectionsFirst(paper []galwar.PaperLine) []galwar.PaperLine {
+	out := make([]galwar.PaperLine, 0, len(paper))
+	end := len(paper)
+	for i := len(paper) - 1; i >= 0; i-- {
+		if paper[i].IsHeading() || i == 0 {
+			out = append(out, paper[i:end]...)
+			end = i
+		}
+	}
+	return out
+}
+
 // ShowNewspaper is the [N] report, the original's displayLog
-// (COMPUTER.PAS:300-338): the whole paper oldest first, section headings in
-// green and events in white, 23 lines to a page.
+// (COMPUTER.PAS:300-338): section headings in green and events in white, 23
+// lines to a page. Deviation, deliberate: the original read oldest first;
+// here the latest section is on top, so the first page is always the news.
 func (c *ConsoleUI) ShowNewspaper() {
 	var paper []galwar.PaperLine
-	c.Universe.Do(func() { paper = c.Universe.Newspaper() })
+	c.Universe.Do(func() { paper = newestSectionsFirst(c.Universe.Newspaper()) })
 	c.printf("%s<Display Newspaper>%s\n\n", LightCyan, Reset)
 	if len(paper) == 0 {
 		c.printf("%sNo news is good news: the paper is empty.%s\n", White, Reset)

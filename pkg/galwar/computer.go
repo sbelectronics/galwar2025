@@ -1,6 +1,10 @@
 package galwar
 
-import "time"
+import (
+	"slices"
+	"strings"
+	"time"
+)
 
 // The ship's computer (the C command) - read-only reports that make the big
 // 2,000-sector world navigable and let a player manage assets without flying
@@ -150,4 +154,199 @@ func (u *UniverseType) RecentNews(id PlayerId, max int) []string {
 		all = all[len(all)-max:]
 	}
 	return all
+}
+
+// SectorReport is what the Computer's [I] learned about a remote sector.
+type SectorReport struct {
+	Available bool     // false: "No information available."
+	Planets   []string // names of the planets seen there
+	Port      string   // the trading port's name, "" if none
+	PortSells string   // what it sells, e.g. "Selling: Ore"
+}
+
+// SectorInfo is the Computer's [I] (sector_info, COMPUTER.PAS:683-738): for one
+// turn, name the planet and trading port in any sector, from anywhere. As in
+// the original the turn is spent before the computer finds out whether there
+// is anything to report, and a sector held by someone else's fighters reports
+// nothing. Service ports (Sol, the bank, the device shop) are not listed, as
+// the original's special ports were not.
+//
+// Deviation, deliberate: the original named a cloaked planet outright; here
+// the planet's cloak is rolled as on any other look (Planet.hiddenFrom), so
+// the report can't be used to see through cloaks from across the galaxy.
+func (u *UniverseType) SectorInfo(p *Player, sector int) (SectorReport, error) {
+	var r SectorReport
+	if p.IsDead() {
+		return r, NewGameError(ErrDead, "Your ship has been destroyed.")
+	}
+	if sector < 1 || sector >= len(u.Sectors) {
+		return r, NewGameError(ErrNotFound, "Invalid sector number !")
+	}
+	if err := u.spendTurn(p); err != nil {
+		return r, err
+	}
+	u.MarkDirty()
+
+	for _, bg := range u.Battlegroups.Battlegroups {
+		if bg.Sector == sector && bg.Owner != p.Id && bg.GetQuantity(FIGHTERS) > 0 {
+			return r, nil
+		}
+	}
+	for _, pl := range u.Planets.Planets {
+		if pl.Sector == sector && !pl.hiddenFrom(p) {
+			r.Planets = append(r.Planets, pl.Name)
+		}
+	}
+	if port := u.tradingPortAt(sector); port != nil {
+		r.Port, r.PortSells = port.Name, port.GetNameExtra()
+	}
+	r.Available = len(r.Planets) > 0 || r.Port != ""
+	return r, nil
+}
+
+// tradingPortAt returns the trading port in a sector, or nil.
+func (u *UniverseType) tradingPortAt(sector int) *Port {
+	for _, port := range u.Ports.Ports {
+		if port.Sector == sector && !port.IsService() {
+			return port
+		}
+	}
+	return nil
+}
+
+// PortRef names a trading port and where it is.
+type PortRef struct {
+	Name   string
+	Sector int
+}
+
+// TradingPortsNamed lists the trading ports whose name contains s, ignoring
+// case, in port order - the search behind the original's getportnum
+// (TWLIB1.PAS:1539-1572). An empty s matches nothing.
+func (u *UniverseType) TradingPortsNamed(s string) []PortRef {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	if s == "" {
+		return nil
+	}
+	var out []PortRef
+	for _, port := range u.Ports.Ports {
+		if !port.IsService() && strings.Contains(strings.ToUpper(port.Name), s) {
+			out = append(out, PortRef{Name: port.Name, Sector: port.Sector})
+		}
+	}
+	return out
+}
+
+// PortReportRow is one good in the Computer's [D] report.
+type PortReportRow struct {
+	Name    string
+	Sell    bool // the port sells it; otherwise it buys
+	Units   int  // what the port will trade with this player right now
+	InHolds int  // what the player is carrying
+}
+
+// PortReport is the Computer's [D] report on one trading port.
+type PortReport struct {
+	Name string
+	Rows []PortReportRow
+}
+
+// PortInfo is the Computer's [D] (port_info, COMPUTER.PAS:843-906): for one
+// turn, the commerce report of the trading port in a sector, from anywhere -
+// what it buys and sells and how many units, but not its prices, as in the
+// original. A sector without a trading port is refused before the turn is
+// spent.
+func (u *UniverseType) PortInfo(p *Player, sector int) (PortReport, error) {
+	var r PortReport
+	if p.IsDead() {
+		return r, NewGameError(ErrDead, "Your ship has been destroyed.")
+	}
+	port := u.tradingPortAt(sector)
+	if port == nil {
+		return r, NewGameError(ErrNotFound, "There is no trading port in that sector!")
+	}
+	if err := u.spendTurn(p); err != nil {
+		return r, err
+	}
+	port.Restock(Now().Unix())
+	u.MarkDirty()
+
+	r.Name = port.Name
+	for _, cm := range port.Inventory {
+		r.Rows = append(r.Rows, PortReportRow{
+			Name:    cm.Name,
+			Sell:    cm.Sell,
+			Units:   ScaleUp(p, cm.Quantity),
+			InHolds: p.GetQuantity(cm.Name),
+		})
+	}
+	return r, nil
+}
+
+// PortListingGood is one good in a row of the complete port report.
+type PortListingGood struct {
+	Trades bool    // the port trades this good at all
+	Sell   bool    // the port sells it; otherwise it buys
+	Price  float64 // the port's current price
+	Units  int     // what it will trade with this player right now
+}
+
+// PortListing is one row of the complete port report: a trading port, with
+// ore, organics and equipment in that order, as the original printed them.
+type PortListing struct {
+	Sector int
+	Name   string
+	Goods  [3]PortListingGood
+}
+
+// listingGoods is the column order of the complete port report.
+var listingGoods = [3]string{ORE, ORGANICS, EQUIPMENT}
+
+// CompletePortReport is the Computer's [C] (complete_ports, COMPUTER.PAS:
+// 740-841): every trading port from sector start to end, with its price and
+// stock of each good, free and from anywhere. sells names a good to list only
+// the ports selling it ("" = any port). As in the original, start 0 means the
+// first sector and end 0 the last; both are clamped to the map, and an end
+// before the start lists just the start sector. Service ports are not listed.
+func (u *UniverseType) CompletePortReport(p *Player, sells string, start, end int) []PortListing {
+	last := len(u.Sectors) - 1
+	if start <= 0 {
+		start = 1
+	}
+	start = min(start, last)
+	if end <= 0 {
+		end = last
+	}
+	end = min(max(end, start), last)
+
+	now := Now().Unix()
+	var out []PortListing
+	for _, port := range u.Ports.Ports {
+		if port.IsService() || port.Sector < start || port.Sector > end {
+			continue
+		}
+		if sells != "" {
+			if cm := port.GetCommodity(sells); cm == nil || !cm.Sell {
+				continue
+			}
+		}
+		port.Restock(now) // report the stock as it stands, as docking would
+		row := PortListing{Sector: port.Sector, Name: port.Name}
+		for i, name := range listingGoods {
+			if cm := port.GetCommodity(name); cm != nil {
+				row.Goods[i] = PortListingGood{
+					Trades: true,
+					Sell:   cm.Sell,
+					Price:  cm.GetPrice(),
+					Units:  ScaleUp(p, cm.Quantity),
+				}
+			}
+		}
+		out = append(out, row)
+	}
+	slices.SortStableFunc(out, func(a, b PortListing) int { return a.Sector - b.Sector })
+	if len(out) > 0 {
+		u.MarkDirty() // the restocks advanced the ports' clocks
+	}
+	return out
 }

@@ -37,6 +37,60 @@ func TestNewspaperShowsThePaper(t *testing.T) {
 	}
 }
 
+// The latest section is on top; each section keeps its heading and the order
+// of its own events.
+func TestNewspaperNewestSectionFirst(t *testing.T) {
+	line := func(texts ...string) (out []galwar.PaperLine) {
+		for _, s := range texts {
+			out = append(out, galwar.PaperLine{Text: s})
+		}
+		return
+	}
+	text := func(p []galwar.PaperLine) string {
+		var s []string
+		for _, l := range p {
+			s = append(s, l.Text)
+		}
+		return strings.Join(s, "|")
+	}
+	got := text(newestSectionsFirst(line(
+		"    orphan 1", "    orphan 2", // a trim can't leave these, but old data might
+		"Monday", "    a", "    b",
+		"Moving the Cabal",
+		"Tuesday", "    c", "    d", "    e")))
+	want := "Tuesday|    c|    d|    e|Moving the Cabal|Monday|    a|    b|    orphan 1|    orphan 2"
+	if got != want {
+		t.Errorf("order:\n%s\nwant:\n%s", got, want)
+	}
+	if got := text(newestSectionsFirst(line("Only", "    x"))); got != "Only|    x" {
+		t.Errorf("one section: %s", got)
+	}
+	if got := newestSectionsFirst(nil); len(got) != 0 {
+		t.Errorf("empty paper: %v", got)
+	}
+
+	// on screen: tonight's report above this afternoon's fight
+	u := displayUniverse(t)
+	p := addShip(t, u, "Reader", "r@x.com", 20, 0)
+	now := galwar.Now().Unix()
+	u.Report(now, "Kirk attacked Khan")
+	u.Report(now, "Khan was destroyed!")
+	u.Headline(now, "Moving the Cabal")
+	u.Report(now, "All cabal are inactive")
+	ui, term := session(t, u, p)
+	ui.ShowNewspaper()
+	out := term.text()
+	order := []string{"Moving the Cabal", "All cabal are inactive", "Trader activity", "Kirk attacked Khan", "Khan was destroyed!"}
+	at := -1
+	for _, s := range order {
+		i := strings.Index(out, s)
+		if i <= at {
+			t.Fatalf("%q out of order in:\n%s", s, out)
+		}
+		at = i
+	}
+}
+
 func TestNewspaperPages(t *testing.T) {
 	u := displayUniverse(t)
 	p := addShip(t, u, "Reader", "r@x.com", 20, 0)

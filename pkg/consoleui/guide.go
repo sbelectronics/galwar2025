@@ -125,8 +125,21 @@ isn't shot up. Type the letter, or ? for the list:
   [W] What happened - re-show recent news you may have scrolled past.
   [N] Newspaper - the galaxy's own log, the same for everyone: battles,
       deaths, captured and bombed planets, new planets, plasma activity, and
-      each night's report of the factions on the move. It keeps the last 75
-      lines at each nightly maintenance.`},
+      each night's report of the factions on the move. The latest section is
+      on top. It keeps the last 75
+      lines at each nightly maintenance.
+  [A] Sector finder - the shortest path from here to any sector. Free; it
+      only shows the course (the autopilot flies it).
+  [C] Complete port report - free: every trading port in a range of sectors,
+      with the price and stock of each good (S = selling, B = buying).
+      Optionally only the ports selling Equipment, Organics or Ore.
+  [I] Sector information - for one turn, the planet and trading port in any
+      sector you name. A sector held by someone else's fighters tells you
+      nothing, a cloaked planet may stay hidden, and the turn is spent
+      either way.
+  [D] Port information - for one turn, what a trading port anywhere is buying
+      and selling and how much, though not its prices. Name the port by its
+      sector number or by part of its name.`},
 
 	{"Ports and Trading", `
 Ordinary ports trade Ore, Organics, and Equipment. Each port buys some goods
